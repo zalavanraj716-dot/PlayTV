@@ -263,13 +263,31 @@ class TvActivity : AppCompatActivity() {
 
     private fun buildTvEnhanceJs(): String = """
         (function() {
-            // 1. Unlock 1080p 60fps by reporting 1920x1080 screen to YouTube TV
+            // 1. Unlock 1080p 60fps without 4K GPU overload
             try {
+                var targetDpr = (window.innerWidth && window.innerWidth < 1280) ? (1920 / window.innerWidth) : 1;
                 Object.defineProperty(window.screen, 'width', { get: function() { return 1920; }, configurable: true });
                 Object.defineProperty(window.screen, 'height', { get: function() { return 1080; }, configurable: true });
                 Object.defineProperty(window.screen, 'availWidth', { get: function() { return 1920; }, configurable: true });
                 Object.defineProperty(window.screen, 'availHeight', { get: function() { return 1080; }, configurable: true });
-                Object.defineProperty(window, 'devicePixelRatio', { get: function() { return 1; }, configurable: true });
+                Object.defineProperty(window, 'devicePixelRatio', { get: function() { return targetDpr; }, configurable: true });
+            } catch(e) {}
+
+            // Tell YouTube TV that 1080p60 decoding is supported and smooth
+            try {
+                if (navigator.mediaCapabilities && navigator.mediaCapabilities.decodingInfo) {
+                    var origDecodingInfo = navigator.mediaCapabilities.decodingInfo.bind(navigator.mediaCapabilities);
+                    navigator.mediaCapabilities.decodingInfo = function(cfg) {
+                        return origDecodingInfo(cfg).then(function(res) {
+                            if (cfg && cfg.video && cfg.video.height && cfg.video.height <= 1080) {
+                                return { supported: true, smooth: true, powerEfficient: true };
+                            }
+                            return res;
+                        }).catch(function() {
+                            return { supported: true, smooth: true, powerEfficient: true };
+                        });
+                    };
+                }
             } catch(e) {}
 
             // Set default quality preference to 1080p (hd1080)
