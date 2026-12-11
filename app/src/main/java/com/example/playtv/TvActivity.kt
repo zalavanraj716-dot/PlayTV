@@ -258,7 +258,9 @@ class TvActivity : AppCompatActivity() {
             u.contains("googleadservices.com") ||
             u.contains("adservice.google.") ||
             u.contains("/pagead/") ||
-            u.contains("/api/stats/ads")
+            u.contains("/api/stats/ads") ||
+            u.contains("/youtubei/v1/player/ad_break") ||
+            u.contains("/get_midroll_info")
     }
 
     private fun buildTvEnhanceJs(): String = """
@@ -328,7 +330,7 @@ class TvActivity : AppCompatActivity() {
             }
             injectGlowAndLightCss();
 
-            // 3. Strip Ads directly from /youtubei/v1/player JSON
+            // 3. Strip Ads from JSON.parse, XHR, and fetch (catches all YouTube TV ads)
             function stripAds(obj) {
                 if (!obj || typeof obj !== 'object') return obj;
                 try {
@@ -341,11 +343,20 @@ class TvActivity : AppCompatActivity() {
             }
             if (window.ytInitialPlayerResponse) stripAds(window.ytInitialPlayerResponse);
 
+            var origParse = JSON.parse;
+            JSON.parse = function() {
+                var res = origParse.apply(this, arguments);
+                if (res && typeof res === 'object' && (res.adPlacements || res.playerAds || res.adSlots)) {
+                    stripAds(res);
+                }
+                return res;
+            };
+
             var origFetch = window.fetch;
             if (origFetch) {
                 window.fetch = function() {
                     var url = (arguments[0] && arguments[0].url) ? arguments[0].url : String(arguments[0] || '');
-                    if (url.indexOf('/youtubei/v1/player') !== -1) {
+                    if (url.indexOf('/youtubei/v1/player') !== -1 || url.indexOf('/youtubei/v1/next') !== -1) {
                         return origFetch.apply(this, arguments).then(function(res) {
                             return res.clone().json().then(function(data) {
                                 stripAds(data);
@@ -359,24 +370,23 @@ class TvActivity : AppCompatActivity() {
                 };
             }
 
-            // 4. Auto-select 1080p once per video + Fast Ad-Skipper
-            var lastVid = '';
+            // 4. Fast Fallback Ad-Skipper for YouTube TV
             var wasAd = false;
             setInterval(function() {
                 injectGlowAndLightCss();
                 var p = document.querySelector('#movie_player, .html5-video-player');
-                var isAd = p && (p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting'));
+                var isAd = (p && (p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting'))) ||
+                           !!document.querySelector('.ytp-ad-player-overlay, ytlr-ad-overlay');
                 var v = document.querySelector('video');
                 if (isAd) {
                     wasAd = true;
-                    var skip = document.querySelector('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, button[class*="skip"]');
+                    var skip = document.querySelector('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, ytlr-skip-button, button[class*="skip"]');
                     if (skip) try { skip.click(); } catch(e) {}
                     if (v && isFinite(v.duration) && v.duration > 0.2) {
                         v.muted = true;
                         try { v.currentTime = v.duration; v.playbackRate = 16.0; } catch(e) {}
                     }
                 } else if (v) {
-
                     if (wasAd) {
                         wasAd = false;
                         try {
@@ -388,7 +398,7 @@ class TvActivity : AppCompatActivity() {
                         try { v.playbackRate = 1.0; } catch(e) {}
                     }
                 }
-            }, 1500);
+            }, 500);
         })();
     """.trimIndent()
 }
