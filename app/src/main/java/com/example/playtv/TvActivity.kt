@@ -52,7 +52,7 @@ class TvActivity : AppCompatActivity() {
         // Safe TV overscan padding so top search bar & corners never get cut off
         val root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setPadding(0, 0, 0, 0)
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -269,7 +269,7 @@ class TvActivity : AppCompatActivity() {
                 Object.defineProperty(window.screen, 'height', { get: function() { return 1080; }, configurable: true });
                 Object.defineProperty(window.screen, 'availWidth', { get: function() { return 1920; }, configurable: true });
                 Object.defineProperty(window.screen, 'availHeight', { get: function() { return 1080; }, configurable: true });
-                Object.defineProperty(window, 'devicePixelRatio', { get: function() { return 2; }, configurable: true });
+                Object.defineProperty(window, 'devicePixelRatio', { get: function() { return 1; }, configurable: true });
             } catch(e) {}
 
             // Set default quality preference to 1080p (hd1080)
@@ -358,17 +358,7 @@ class TvActivity : AppCompatActivity() {
                         try { v.currentTime = v.duration; v.playbackRate = 16.0; } catch(e) {}
                     }
                 } else if (v) {
-                    if (p && typeof p.getVideoData === 'function') {
-                        try {
-                            var vd = p.getVideoData();
-                            var vid = vd && vd.video_id ? vd.video_id : '';
-                            if (vid && vid !== lastVid) {
-                                lastVid = vid;
-                                if (typeof p.setPlaybackQualityRange === 'function') p.setPlaybackQualityRange('hd1080', 'hd1080');
-                                if (typeof p.setPlaybackQuality === 'function') p.setPlaybackQuality('hd1080');
-                            }
-                        } catch(e) {}
-                    }
+
                     if (wasAd) {
                         wasAd = false;
                         try {
@@ -380,7 +370,7 @@ class TvActivity : AppCompatActivity() {
                         try { v.playbackRate = 1.0; } catch(e) {}
                     }
                 }
-            }, 700);
+            }, 1500);
         })();
     """.trimIndent()
 }
