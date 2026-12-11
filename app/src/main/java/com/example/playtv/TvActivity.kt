@@ -1,6 +1,8 @@
 package com.example.playtv
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
@@ -10,6 +12,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.CookieManager
+import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -18,6 +21,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -28,6 +33,8 @@ class TvActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
 
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,8 +42,17 @@ class TvActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemBars()
 
+        // Request Mic permission for TV remote voice search
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 201)
+        }
+
+        // Safe TV overscan padding so top search bar & corners never get cut off
         val root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -63,7 +79,6 @@ class TvActivity : AppCompatActivity() {
             settings.useWideViewPort = true
             settings.loadWithOverviewMode = true
             settings.setSupportZoom(false)
-            // Modern Chrome Smart-TV UA so YouTube TV loads reliably without blank screen
             settings.userAgentString =
                 "Mozilla/5.0 (SMART-TV; Linux; Tizen 7.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 TV Safari/537.36"
 
@@ -78,6 +93,17 @@ class TvActivity : AppCompatActivity() {
                 override fun getDefaultVideoPoster(): Bitmap {
                     return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
                 }
+
+                // Grant Microphone access to YouTube TV for Voice Search
+                override fun onPermissionRequest(request: PermissionRequest?) {
+                    runOnUiThread {
+                        try {
+                            request?.grant(request.resources)
+                        } catch (_: Exception) {
+                            request?.deny()
+                        }
+                    }
+                }
             }
 
             webViewClient = object : WebViewClient() {
@@ -86,7 +112,7 @@ class TvActivity : AppCompatActivity() {
                     request: WebResourceRequest?
                 ): WebResourceResponse? {
                     val u = request?.url?.toString().orEmpty()
-                    if (isThirdPartyAdUrl(u)) {
+                    if (isAdUrl(u)) {
                         return WebResourceResponse(
                             "text/plain", "utf-8", 204, "No Content",
                             emptyMap(), ByteArrayInputStream(ByteArray(0))
@@ -101,6 +127,11 @@ class TvActivity : AppCompatActivity() {
                 ): Boolean {
                     val u = request?.url?.toString().orEmpty().lowercase(Locale.US)
                     return u.startsWith("intent://") || u.startsWith("vnd.youtube") || u.startsWith("market://")
+                }
+
+                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    super.onPageStarted(view, url, favicon)
+                    view?.evaluateJavascript(buildTvEnhanceJs(), null)
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
@@ -132,7 +163,6 @@ class TvActivity : AppCompatActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
 
-        // Map TV Remote OK/Center button to Enter
         if (code == KeyEvent.KEYCODE_DPAD_CENTER) {
             val enterEvent = KeyEvent(
                 event.downTime, event.eventTime, event.action,
@@ -141,7 +171,6 @@ class TvActivity : AppCompatActivity() {
             return super.dispatchKeyEvent(enterEvent)
         }
 
-        // Back button -> Escape inside YouTube TV (Long-press Back exits app)
         if (code == KeyEvent.KEYCODE_BACK) {
             if (event.action == KeyEvent.ACTION_DOWN) {
                 if (event.repeatCount > 4) {
@@ -155,9 +184,15 @@ class TvActivity : AppCompatActivity() {
             return true
         }
 
-        // Hardware Media Keys on TV Remote
         if (event.action == KeyEvent.ACTION_DOWN) {
             when (code) {
+                KeyEvent.KEYCODE_SEARCH, KeyEvent.KEYCODE_VOICE_ASSIST -> {
+                    webView.evaluateJavascript(
+                        "(function(){var m=document.querySelector('ytlr-voice-search-button, button[aria-label*=\"Voice\"], button[aria-label*=\"Search\"]');if(m)m.click();})();",
+                        null
+                    )
+                    return true
+                }
                 KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
                     webView.evaluateJavascript(
                         "(function(){var v=document.querySelector('video');if(v){if(v.paused)v.play().catch(function(){});else v.pause();}})();",
@@ -216,12 +251,14 @@ class TvActivity : AppCompatActivity() {
         CookieManager.getInstance().flush()
     }
 
-    private fun isThirdPartyAdUrl(url: String): Boolean {
+    private fun isAdUrl(url: String): Boolean {
         val u = url.lowercase(Locale.US)
         return u.contains("doubleclick.net") ||
             u.contains("googlesyndication.com") ||
             u.contains("googleadservices.com") ||
-            u.contains("adservice.google.")
+            u.contains("adservice.google.") ||
+            u.contains("/pagead/") ||
+            u.contains("/api/stats/ads")
     }
 
     private fun buildTvEnhanceJs(): String = """
@@ -229,36 +266,67 @@ class TvActivity : AppCompatActivity() {
             if (window.__ptTvInjected) return;
             window.__ptTvInjected = true;
 
-            // Thick Glowing Focus Border on ALL items EXCEPT the playing video
+            // 1. Clean Glow Border ONLY on UI items (NEVER on video or fullscreen wrappers)
             function injectGlowCss() {
                 if (!document.head || document.getElementById('pt-tv-glow-css')) return;
                 var s = document.createElement('style');
                 s.id = 'pt-tv-glow-css';
                 s.textContent =
-                    '.focused, [focused], [aria-selected="true"], ' +
                     'ytlr-tile-renderer.focused, ytlr-tile-renderer.focused ytlr-thumbnail-details, ' +
                     'ytlr-button.focused, ytlr-button-renderer.focused, ' +
                     'ytlr-guide-entry-renderer.focused, ytlr-compact-link-renderer.focused, ' +
                     'ytlr-chip-cloud-chip-renderer.focused, ytlr-keyboard-key.focused, ' +
-                    'ytlr-toggle-button-renderer.focused, ytlr-pivot-tab-renderer.focused, ' +
-                    'button:focus, a:focus, [role="button"]:focus, [tabindex]:focus { ' +
+                    'ytlr-toggle-button-renderer.focused, ytlr-pivot-tab-renderer.focused { ' +
                     '  outline: 4px solid #00E5FF !important; ' +
                     '  outline-offset: 2px !important; ' +
-                    '  box-shadow: 0 0 20px 5px rgba(0, 229, 255, 0.95), 0 0 8px 2px rgba(255, 255, 255, 0.95) !important; ' +
+                    '  box-shadow: 0 0 18px 4px rgba(0, 229, 255, 0.9), 0 0 6px 2px rgba(255, 255, 255, 0.9) !important; ' +
                     '  border-radius: 10px !important; ' +
                     '  z-index: 999 !important; ' +
                     '}' +
                     'video, .html5-main-video, .html5-video-player, .html5-video-container, #movie_player, ' +
-                    'html, body, ytlr-app, ytlr-watch-page, ytlr-browse-page, ytlr-search-page { ' +
+                    'ytlr-player, ytlr-watch-page, ytlr-watch-metadata, .ytlr-watch-page, ' +
+                    'html, body, ytlr-app, ytlr-browse-page, ytlr-search-page { ' +
                     '  outline: none !important; ' +
                     '  box-shadow: none !important; ' +
+                    '  border-radius: 0 !important; ' +
                     '}' +
                     '.ad-showing .ytp-ad-overlay-container, .ytp-ad-module, ytlr-ad-slot-renderer { display: none !important; }';
                 document.head.appendChild(s);
             }
             injectGlowCss();
 
-            // Fast Ad Skipper
+            // 2. Strip Ads directly from /youtubei/v1/player JSON (works for cast videos too)
+            function stripAds(obj) {
+                if (!obj || typeof obj !== 'object') return obj;
+                try {
+                    if (obj.adPlacements) obj.adPlacements = [];
+                    if (obj.playerAds) obj.playerAds = [];
+                    if (obj.adSlots) obj.adSlots = [];
+                    if (obj.adBreakHeartbeatParams) delete obj.adBreakHeartbeatParams;
+                } catch(e) {}
+                return obj;
+            }
+            if (window.ytInitialPlayerResponse) stripAds(window.ytInitialPlayerResponse);
+
+            var origFetch = window.fetch;
+            if (origFetch) {
+                window.fetch = function() {
+                    var url = (arguments[0] && arguments[0].url) ? arguments[0].url : String(arguments[0] || '');
+                    if (url.indexOf('/youtubei/v1/player') !== -1) {
+                        return origFetch.apply(this, arguments).then(function(res) {
+                            return res.clone().json().then(function(data) {
+                                stripAds(data);
+                                return new Response(JSON.stringify(data), {
+                                    status: res.status, statusText: res.statusText, headers: res.headers
+                                });
+                            }).catch(function() { return res; });
+                        });
+                    }
+                    return origFetch.apply(this, arguments);
+                };
+            }
+
+            // 3. Fallback Fast Ad-Skipper
             var wasAd = false;
             setInterval(function() {
                 injectGlowCss();
