@@ -33,8 +33,6 @@ class TvActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
 
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
-
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,17 +40,14 @@ class TvActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemBars()
 
-        // Request Mic permission for TV remote voice search
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
         ) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 201)
         }
 
-        // Safe TV overscan padding so top search bar & corners never get cut off
         val root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
-            setPadding(0, 0, 0, 0)
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -80,7 +75,7 @@ class TvActivity : AppCompatActivity() {
             settings.loadWithOverviewMode = true
             settings.setSupportZoom(false)
             settings.userAgentString =
-                "Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 SmartTV"
+                "Mozilla/5.0 (SMART-TV; Linux; Tizen 7.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 TV Safari/537.36"
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
@@ -94,7 +89,6 @@ class TvActivity : AppCompatActivity() {
                     return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
                 }
 
-                // Grant Microphone access to YouTube TV for Voice Search
                 override fun onPermissionRequest(request: PermissionRequest?) {
                     runOnUiThread {
                         try {
@@ -131,12 +125,12 @@ class TvActivity : AppCompatActivity() {
 
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                     super.onPageStarted(view, url, favicon)
-                    view?.evaluateJavascript(buildTvEnhanceJs(), null)
+                    view?.evaluateJavascript(buildTvCoreJs(), null)
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
-                    view?.evaluateJavascript(buildTvEnhanceJs(), null)
+                    view?.evaluateJavascript(buildTvCoreJs(), null)
                     view?.requestFocus()
                 }
             }
@@ -263,27 +257,34 @@ class TvActivity : AppCompatActivity() {
             u.contains("/get_midroll_info")
     }
 
-    private fun buildTvEnhanceJs(): String = """
+    private fun buildTvCoreJs(): String {
+        val tvW = maxOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels).coerceAtLeast(1920)
+        val tvH = minOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels).coerceAtLeast(1080)
+        return """
         (function() {
-            // 1. Report TV's actual physical resolution so all supported qualities (e.g. 1080p60) appear
-            var tvW = \${maxOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels).coerceAtLeast(1920)};
-            var tvH = \${minOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels).coerceAtLeast(1080)};
+            if (window.__ptTvCoreReady) return;
+            window.__ptTvCoreReady = true;
+
+            // 1. Unlock 240p -> 1080p60fps based on TV hardware support
+            var tvW = $tvW;
+            var tvH = $tvH;
             try {
-                var targetDpr = (window.innerWidth && window.innerWidth > 0) ? (tvW / window.innerWidth) : 1;
+                var targetDpr = (window.innerWidth && window.innerWidth > 0) ? (tvW / window.innerWidth) : 2;
                 if (targetDpr < 1) targetDpr = 1;
                 Object.defineProperty(window.screen, 'width', { get: function() { return tvW; }, configurable: true });
                 Object.defineProperty(window.screen, 'height', { get: function() { return tvH; }, configurable: true });
                 Object.defineProperty(window.screen, 'availWidth', { get: function() { return tvW; }, configurable: true });
                 Object.defineProperty(window.screen, 'availHeight', { get: function() { return tvH; }, configurable: true });
+                Object.defineProperty(window, 'outerWidth', { get: function() { return tvW; }, configurable: true });
+                Object.defineProperty(window, 'outerHeight', { get: function() { return tvH; }, configurable: true });
                 Object.defineProperty(window, 'devicePixelRatio', { get: function() { return targetDpr; }, configurable: true });
             } catch(e) {}
 
-            // Allow all hardware-supported qualities up to TV's native height & 60fps
             try {
                 if (navigator.mediaCapabilities && navigator.mediaCapabilities.decodingInfo) {
-                    var origDecodingInfo = navigator.mediaCapabilities.decodingInfo.bind(navigator.mediaCapabilities);
+                    var origDecode = navigator.mediaCapabilities.decodingInfo.bind(navigator.mediaCapabilities);
                     navigator.mediaCapabilities.decodingInfo = function(cfg) {
-                        return origDecodingInfo(cfg).then(function(res) {
+                        return origDecode(cfg).then(function(res) {
                             if (cfg && cfg.video && cfg.video.height && cfg.video.height <= tvH) {
                                 return { supported: true, smooth: true, powerEfficient: true };
                             }
@@ -295,14 +296,60 @@ class TvActivity : AppCompatActivity() {
                 }
             } catch(e) {}
 
-            // Clear old quality lock so YouTube TV shows all supported options in the menu
             try { localStorage.removeItem('yt-player-quality'); } catch(e) {}
 
-            if (window.__ptTvInjected) return;
-            window.__ptTvInjected = true;
+            // 2. Deep Ad-Stripper (Response.prototype.json + JSON.parse + XHR)
+            function stripAds(obj) {
+                if (!obj || typeof obj !== 'object') return obj;
+                try {
+                    if (obj.adPlacements) obj.adPlacements = [];
+                    if (obj.playerAds) obj.playerAds = [];
+                    if (obj.adSlots) obj.adSlots = [];
+                    if (obj.adBreakParams) delete obj.adBreakParams;
+                    if (obj.adBreakHeartbeatParams) delete obj.adBreakHeartbeatParams;
+                    if (obj.playerResponse && typeof obj.playerResponse === 'object') {
+                        stripAds(obj.playerResponse);
+                    }
+                } catch(e) {}
+                return obj;
+            }
+            if (window.ytInitialPlayerResponse) stripAds(window.ytInitialPlayerResponse);
 
-            // 2. Original Dark Mode + High-Contrast Cyan-White Glow Border (Video stays untouched)
-            function injectGlowAndLightCss() {
+            var origParse = JSON.parse;
+            JSON.parse = function() {
+                var res = origParse.apply(this, arguments);
+                if (res && typeof res === 'object') stripAds(res);
+                return res;
+            };
+
+            if (window.Response && Response.prototype && Response.prototype.json) {
+                var origResJson = Response.prototype.json;
+                Response.prototype.json = function() {
+                    return origResJson.apply(this, arguments).then(function(data) {
+                        if (data && typeof data === 'object') stripAds(data);
+                        return data;
+                    });
+                };
+            }
+
+            if (window.XMLHttpRequest) {
+                var origOpen = XMLHttpRequest.prototype.open;
+                XMLHttpRequest.prototype.open = function(method, url) {
+                    this.__ptUrl = String(url || '');
+                    return origOpen.apply(this, arguments);
+                };
+                var origSend = XMLHttpRequest.prototype.send;
+                XMLHttpRequest.prototype.send = function() {
+                    if (this.__ptUrl && (this.__ptUrl.indexOf('/player/ad_break') !== -1 || this.__ptUrl.indexOf('/get_midroll_info') !== -1)) {
+                        try { this.abort(); } catch(e) {}
+                        return;
+                    }
+                    return origSend.apply(this, arguments);
+                };
+            }
+
+            // 3. Dark Mode + Cyan-White Glow Border (Video stays clean)
+            function injectGlowCss() {
                 if (!document.head || document.getElementById('pt-tv-glow-css')) return;
                 var s = document.createElement('style');
                 s.id = 'pt-tv-glow-css';
@@ -328,52 +375,12 @@ class TvActivity : AppCompatActivity() {
                     '.ad-showing .ytp-ad-overlay-container, .ytp-ad-module, ytlr-ad-slot-renderer { display: none !important; }';
                 document.head.appendChild(s);
             }
-            injectGlowAndLightCss();
+            injectGlowCss();
 
-            // 3. Strip Ads from JSON.parse, XHR, and fetch (catches all YouTube TV ads)
-            function stripAds(obj) {
-                if (!obj || typeof obj !== 'object') return obj;
-                try {
-                    if (obj.adPlacements) obj.adPlacements = [];
-                    if (obj.playerAds) obj.playerAds = [];
-                    if (obj.adSlots) obj.adSlots = [];
-                    if (obj.adBreakHeartbeatParams) delete obj.adBreakHeartbeatParams;
-                } catch(e) {}
-                return obj;
-            }
-            if (window.ytInitialPlayerResponse) stripAds(window.ytInitialPlayerResponse);
-
-            var origParse = JSON.parse;
-            JSON.parse = function() {
-                var res = origParse.apply(this, arguments);
-                if (res && typeof res === 'object' && (res.adPlacements || res.playerAds || res.adSlots)) {
-                    stripAds(res);
-                }
-                return res;
-            };
-
-            var origFetch = window.fetch;
-            if (origFetch) {
-                window.fetch = function() {
-                    var url = (arguments[0] && arguments[0].url) ? arguments[0].url : String(arguments[0] || '');
-                    if (url.indexOf('/youtubei/v1/player') !== -1 || url.indexOf('/youtubei/v1/next') !== -1) {
-                        return origFetch.apply(this, arguments).then(function(res) {
-                            return res.clone().json().then(function(data) {
-                                stripAds(data);
-                                return new Response(JSON.stringify(data), {
-                                    status: res.status, statusText: res.statusText, headers: res.headers
-                                });
-                            }).catch(function() { return res; });
-                        });
-                    }
-                    return origFetch.apply(this, arguments);
-                };
-            }
-
-            // 4. Fast Fallback Ad-Skipper for YouTube TV
+            // 4. Fast Fallback Ad-Skipper
             var wasAd = false;
             setInterval(function() {
-                injectGlowAndLightCss();
+                injectGlowCss();
                 var p = document.querySelector('#movie_player, .html5-video-player');
                 var isAd = (p && (p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting'))) ||
                            !!document.querySelector('.ytp-ad-player-overlay, ytlr-ad-overlay');
@@ -400,5 +407,6 @@ class TvActivity : AppCompatActivity() {
                 }
             }, 500);
         })();
-    """.trimIndent()
+        """.trimIndent()
+    }
 }
