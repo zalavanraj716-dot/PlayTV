@@ -51,7 +51,7 @@ class TvActivity : AppCompatActivity() {
 
         // Safe TV overscan padding so top search bar & corners never get cut off
         val root = FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(Color.parseColor("#F4F5F7"))
             setPadding(dp(16), dp(14), dp(16), dp(14))
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -64,7 +64,7 @@ class TvActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(Color.parseColor("#F4F5F7"))
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
             isFocusable = true
             isFocusableInTouchMode = true
@@ -80,7 +80,7 @@ class TvActivity : AppCompatActivity() {
             settings.loadWithOverviewMode = true
             settings.setSupportZoom(false)
             settings.userAgentString =
-                "Mozilla/5.0 (SMART-TV; Linux; Tizen 7.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 TV Safari/537.36"
+                "Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 SmartTV"
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
@@ -263,39 +263,70 @@ class TvActivity : AppCompatActivity() {
 
     private fun buildTvEnhanceJs(): String = """
         (function() {
+            // 1. Unlock 1080p 60fps by reporting 1920x1080 screen to YouTube TV
+            try {
+                Object.defineProperty(window.screen, 'width', { get: function() { return 1920; }, configurable: true });
+                Object.defineProperty(window.screen, 'height', { get: function() { return 1080; }, configurable: true });
+                Object.defineProperty(window.screen, 'availWidth', { get: function() { return 1920; }, configurable: true });
+                Object.defineProperty(window.screen, 'availHeight', { get: function() { return 1080; }, configurable: true });
+                Object.defineProperty(window, 'devicePixelRatio', { get: function() { return 2; }, configurable: true });
+            } catch(e) {}
+
+            // Set default quality preference to 1080p (hd1080)
+            try {
+                var exp = Date.now() + 31536000000;
+                localStorage.setItem('yt-player-quality', JSON.stringify({ data: 'hd1080', expiration: exp, creation: Date.now() }));
+            } catch(e) {}
+
             if (window.__ptTvInjected) return;
             window.__ptTvInjected = true;
 
-            // 1. Clean Glow Border ONLY on UI items (NEVER on video or fullscreen wrappers)
-            function injectGlowCss() {
+            // 2. Light Mode UI + High-Contrast Blue Glow Border (Video stays untouched)
+            function injectGlowAndLightCss() {
                 if (!document.head || document.getElementById('pt-tv-glow-css')) return;
                 var s = document.createElement('style');
                 s.id = 'pt-tv-glow-css';
                 s.textContent =
+                    'html, body, ytlr-app, ytlr-browse-page, ytlr-search-page, ytlr-guide-response, ' +
+                    'ytlr-surface-renderer, ytlr-tv-surface-content-renderer, ytlr-pivot-shelf-renderer, ' +
+                    'ytlr-guide-renderer, ytlr-search-text-box-renderer { ' +
+                    '  background-color: #F4F5F7 !important; ' +
+                    '  color: #111111 !important; ' +
+                    '}' +
+                    'yt-formatted-string, .ytlr-tile-metadata-renderer, .ytlr-shelf-header-renderer, ' +
+                    'ytlr-guide-entry-renderer, ytlr-chip-cloud-chip-renderer, ytlr-keyboard-key { ' +
+                    '  color: #111111 !important; ' +
+                    '}' +
+                    'ytlr-guide-entry-renderer yt-icon, ytlr-browse-page yt-icon, ytlr-search-page yt-icon { ' +
+                    '  color: #1A1A1A !important; fill: #1A1A1A !important; ' +
+                    '}' +
                     'ytlr-tile-renderer.focused, ytlr-tile-renderer.focused ytlr-thumbnail-details, ' +
                     'ytlr-button.focused, ytlr-button-renderer.focused, ' +
                     'ytlr-guide-entry-renderer.focused, ytlr-compact-link-renderer.focused, ' +
                     'ytlr-chip-cloud-chip-renderer.focused, ytlr-keyboard-key.focused, ' +
                     'ytlr-toggle-button-renderer.focused, ytlr-pivot-tab-renderer.focused { ' +
-                    '  outline: 4px solid #00E5FF !important; ' +
+                    '  outline: 4px solid #0066FF !important; ' +
                     '  outline-offset: 2px !important; ' +
-                    '  box-shadow: 0 0 18px 4px rgba(0, 229, 255, 0.9), 0 0 6px 2px rgba(255, 255, 255, 0.9) !important; ' +
+                    '  box-shadow: 0 0 18px 4px rgba(0, 102, 255, 0.85), 0 0 6px 2px rgba(0, 102, 255, 0.5) !important; ' +
                     '  border-radius: 10px !important; ' +
                     '  z-index: 999 !important; ' +
                     '}' +
                     'video, .html5-main-video, .html5-video-player, .html5-video-container, #movie_player, ' +
-                    'ytlr-player, ytlr-watch-page, ytlr-watch-metadata, .ytlr-watch-page, ' +
-                    'html, body, ytlr-app, ytlr-browse-page, ytlr-search-page { ' +
+                    'ytlr-player, ytlr-watch-page, ytlr-watch-metadata, .ytlr-watch-page { ' +
+                    '  background-color: #000000 !important; ' +
                     '  outline: none !important; ' +
                     '  box-shadow: none !important; ' +
                     '  border-radius: 0 !important; ' +
                     '}' +
+                    'ytlr-watch-page yt-formatted-string, ytlr-player yt-formatted-string, ytlr-player yt-icon { ' +
+                    '  color: #FFFFFF !important; fill: #FFFFFF !important; ' +
+                    '}' +
                     '.ad-showing .ytp-ad-overlay-container, .ytp-ad-module, ytlr-ad-slot-renderer { display: none !important; }';
                 document.head.appendChild(s);
             }
-            injectGlowCss();
+            injectGlowAndLightCss();
 
-            // 2. Strip Ads directly from /youtubei/v1/player JSON (works for cast videos too)
+            // 3. Strip Ads directly from /youtubei/v1/player JSON
             function stripAds(obj) {
                 if (!obj || typeof obj !== 'object') return obj;
                 try {
@@ -326,10 +357,11 @@ class TvActivity : AppCompatActivity() {
                 };
             }
 
-            // 3. Fallback Fast Ad-Skipper
+            // 4. Auto-select 1080p once per video + Fast Ad-Skipper
+            var lastVid = '';
             var wasAd = false;
             setInterval(function() {
-                injectGlowCss();
+                injectGlowAndLightCss();
                 var p = document.querySelector('#movie_player, .html5-video-player');
                 var isAd = p && (p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting'));
                 var v = document.querySelector('video');
@@ -342,6 +374,17 @@ class TvActivity : AppCompatActivity() {
                         try { v.currentTime = v.duration; v.playbackRate = 16.0; } catch(e) {}
                     }
                 } else if (v) {
+                    if (p && typeof p.getVideoData === 'function') {
+                        try {
+                            var vd = p.getVideoData();
+                            var vid = vd && vd.video_id ? vd.video_id : '';
+                            if (vid && vid !== lastVid) {
+                                lastVid = vid;
+                                if (typeof p.setPlaybackQualityRange === 'function') p.setPlaybackQualityRange('hd1080', 'hd1080');
+                                if (typeof p.setPlaybackQuality === 'function') p.setPlaybackQuality('hd1080');
+                            }
+                        } catch(e) {}
+                    }
                     if (wasAd) {
                         wasAd = false;
                         try {
@@ -353,7 +396,7 @@ class TvActivity : AppCompatActivity() {
                         try { v.playbackRate = 1.0; } catch(e) {}
                     }
                 }
-            }, 600);
+            }, 700);
         })();
     """.trimIndent()
 }
