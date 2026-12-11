@@ -51,7 +51,7 @@ class TvActivity : AppCompatActivity() {
 
         // Safe TV overscan padding so top search bar & corners never get cut off
         val root = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#F4F5F7"))
+            setBackgroundColor(Color.BLACK)
             setPadding(dp(16), dp(14), dp(16), dp(14))
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -64,7 +64,7 @@ class TvActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(Color.parseColor("#F4F5F7"))
+            setBackgroundColor(Color.BLACK)
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
             isFocusable = true
             isFocusableInTouchMode = true
@@ -281,45 +281,29 @@ class TvActivity : AppCompatActivity() {
             if (window.__ptTvInjected) return;
             window.__ptTvInjected = true;
 
-            // 2. Light Mode UI + High-Contrast Blue Glow Border (Video stays untouched)
+            // 2. Original Dark Mode + High-Contrast Cyan-White Glow Border (Video stays untouched)
             function injectGlowAndLightCss() {
                 if (!document.head || document.getElementById('pt-tv-glow-css')) return;
                 var s = document.createElement('style');
                 s.id = 'pt-tv-glow-css';
                 s.textContent =
-                    'html, body, ytlr-app, ytlr-browse-page, ytlr-search-page, ytlr-guide-response, ' +
-                    'ytlr-surface-renderer, ytlr-tv-surface-content-renderer, ytlr-pivot-shelf-renderer, ' +
-                    'ytlr-guide-renderer, ytlr-search-text-box-renderer { ' +
-                    '  background-color: #F4F5F7 !important; ' +
-                    '  color: #111111 !important; ' +
-                    '}' +
-                    'yt-formatted-string, .ytlr-tile-metadata-renderer, .ytlr-shelf-header-renderer, ' +
-                    'ytlr-guide-entry-renderer, ytlr-chip-cloud-chip-renderer, ytlr-keyboard-key { ' +
-                    '  color: #111111 !important; ' +
-                    '}' +
-                    'ytlr-guide-entry-renderer yt-icon, ytlr-browse-page yt-icon, ytlr-search-page yt-icon { ' +
-                    '  color: #1A1A1A !important; fill: #1A1A1A !important; ' +
-                    '}' +
                     'ytlr-tile-renderer.focused, ytlr-tile-renderer.focused ytlr-thumbnail-details, ' +
                     'ytlr-button.focused, ytlr-button-renderer.focused, ' +
                     'ytlr-guide-entry-renderer.focused, ytlr-compact-link-renderer.focused, ' +
                     'ytlr-chip-cloud-chip-renderer.focused, ytlr-keyboard-key.focused, ' +
                     'ytlr-toggle-button-renderer.focused, ytlr-pivot-tab-renderer.focused { ' +
-                    '  outline: 4px solid #0066FF !important; ' +
+                    '  outline: 4px solid #00E5FF !important; ' +
                     '  outline-offset: 2px !important; ' +
-                    '  box-shadow: 0 0 18px 4px rgba(0, 102, 255, 0.85), 0 0 6px 2px rgba(0, 102, 255, 0.5) !important; ' +
+                    '  box-shadow: 0 0 18px 4px rgba(0, 229, 255, 0.9), 0 0 6px 2px rgba(255, 255, 255, 0.9) !important; ' +
                     '  border-radius: 10px !important; ' +
                     '  z-index: 999 !important; ' +
                     '}' +
                     'video, .html5-main-video, .html5-video-player, .html5-video-container, #movie_player, ' +
-                    'ytlr-player, ytlr-watch-page, ytlr-watch-metadata, .ytlr-watch-page { ' +
-                    '  background-color: #000000 !important; ' +
+                    'ytlr-player, ytlr-watch-page, ytlr-watch-metadata, .ytlr-watch-page, ' +
+                    'html, body, ytlr-app, ytlr-browse-page, ytlr-search-page { ' +
                     '  outline: none !important; ' +
                     '  box-shadow: none !important; ' +
                     '  border-radius: 0 !important; ' +
-                    '}' +
-                    'ytlr-watch-page yt-formatted-string, ytlr-player yt-formatted-string, ytlr-player yt-icon { ' +
-                    '  color: #FFFFFF !important; fill: #FFFFFF !important; ' +
                     '}' +
                     '.ad-showing .ytp-ad-overlay-container, .ytp-ad-module, ytlr-ad-slot-renderer { display: none !important; }';
                 document.head.appendChild(s);
