@@ -263,23 +263,26 @@ class TvActivity : AppCompatActivity() {
 
     private fun buildTvEnhanceJs(): String = """
         (function() {
-            // 1. Unlock 1080p 60fps without 4K GPU overload
+            // 1. Report TV's actual physical resolution so all supported qualities (e.g. 1080p60) appear
+            var tvW = \${maxOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels).coerceAtLeast(1920)};
+            var tvH = \${minOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels).coerceAtLeast(1080)};
             try {
-                var targetDpr = (window.innerWidth && window.innerWidth < 1280) ? (1920 / window.innerWidth) : 1;
-                Object.defineProperty(window.screen, 'width', { get: function() { return 1920; }, configurable: true });
-                Object.defineProperty(window.screen, 'height', { get: function() { return 1080; }, configurable: true });
-                Object.defineProperty(window.screen, 'availWidth', { get: function() { return 1920; }, configurable: true });
-                Object.defineProperty(window.screen, 'availHeight', { get: function() { return 1080; }, configurable: true });
+                var targetDpr = (window.innerWidth && window.innerWidth > 0) ? (tvW / window.innerWidth) : 1;
+                if (targetDpr < 1) targetDpr = 1;
+                Object.defineProperty(window.screen, 'width', { get: function() { return tvW; }, configurable: true });
+                Object.defineProperty(window.screen, 'height', { get: function() { return tvH; }, configurable: true });
+                Object.defineProperty(window.screen, 'availWidth', { get: function() { return tvW; }, configurable: true });
+                Object.defineProperty(window.screen, 'availHeight', { get: function() { return tvH; }, configurable: true });
                 Object.defineProperty(window, 'devicePixelRatio', { get: function() { return targetDpr; }, configurable: true });
             } catch(e) {}
 
-            // Tell YouTube TV that 1080p60 decoding is supported and smooth
+            // Allow all hardware-supported qualities up to TV's native height & 60fps
             try {
                 if (navigator.mediaCapabilities && navigator.mediaCapabilities.decodingInfo) {
                     var origDecodingInfo = navigator.mediaCapabilities.decodingInfo.bind(navigator.mediaCapabilities);
                     navigator.mediaCapabilities.decodingInfo = function(cfg) {
                         return origDecodingInfo(cfg).then(function(res) {
-                            if (cfg && cfg.video && cfg.video.height && cfg.video.height <= 1080) {
+                            if (cfg && cfg.video && cfg.video.height && cfg.video.height <= tvH) {
                                 return { supported: true, smooth: true, powerEfficient: true };
                             }
                             return res;
@@ -290,11 +293,8 @@ class TvActivity : AppCompatActivity() {
                 }
             } catch(e) {}
 
-            // Set default quality preference to 1080p (hd1080)
-            try {
-                var exp = Date.now() + 31536000000;
-                localStorage.setItem('yt-player-quality', JSON.stringify({ data: 'hd1080', expiration: exp, creation: Date.now() }));
-            } catch(e) {}
+            // Clear old quality lock so YouTube TV shows all supported options in the menu
+            try { localStorage.removeItem('yt-player-quality'); } catch(e) {}
 
             if (window.__ptTvInjected) return;
             window.__ptTvInjected = true;
