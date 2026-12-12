@@ -356,9 +356,11 @@ class TvActivity : AppCompatActivity() {
                 var s = document.createElement('style');
                 s.id = 'pt-tv-glow-css';
                 s.textContent =
-                    'html { filter: invert(0.93) hue-rotate(180deg) !important; background: #101014 !important; } ' +
+                    'html { filter: invert(1) hue-rotate(180deg) !important; background: #0D0D10 !important; } ' +
                     'video, img, canvas, picture, [style*="background-image"] { filter: invert(1) hue-rotate(180deg) !important; } ' +
                     '[style*="background-image"] img, [style*="background-image"] [style*="background-image"] { filter: none !important; } ' +
+                    'ytlr-video-title-tray, .ytlr-video-title-tray, ytlr-watch-metadata, .ytlr-player-title, .ytlr-video-title-tray span, ytlr-video-title-tray yt-formatted-string { background: transparent !important; color: #000000 !important; } ' +
+                    'ytlr-video-title-tray, .ytlr-video-title-tray { display: inline-block !important; background: rgba(242, 242, 246, 0.56) !important; backdrop-filter: blur(14px) !important; -webkit-backdrop-filter: blur(14px) !important; border-radius: 14px !important; padding: 8px 14px !important; border: 1px solid rgba(0, 0, 0, 0.16) !important; }' +
                     'ytlr-tile-renderer.focused, ytlr-tile-renderer.focused ytlr-thumbnail-details, ' +
                     'ytlr-button.focused, ytlr-button-renderer.focused, ' +
                     'ytlr-guide-entry-renderer.focused, ytlr-compact-link-renderer.focused, ' +
