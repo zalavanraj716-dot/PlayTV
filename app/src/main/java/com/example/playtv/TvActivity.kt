@@ -254,7 +254,12 @@ class TvActivity : AppCompatActivity() {
             u.contains("/pagead/") ||
             u.contains("/api/stats/ads") ||
             u.contains("/youtubei/v1/player/ad_break") ||
-            u.contains("/get_midroll_info")
+            u.contains("/get_midroll_info") ||
+            u.contains("/api/stats/qoe") ||
+            u.contains("/csi_204") ||
+            u.contains("/ptracking") ||
+            u.contains("/youtubei/v1/log_event") ||
+            u.contains("play.google.com/log")
     }
 
     private fun buildTvCoreJs(): String {
@@ -284,6 +289,12 @@ class TvActivity : AppCompatActivity() {
                 if (navigator.mediaCapabilities && navigator.mediaCapabilities.decodingInfo) {
                     var origDecode = navigator.mediaCapabilities.decodingInfo.bind(navigator.mediaCapabilities);
                     navigator.mediaCapabilities.decodingInfo = function(cfg) {
+                        try {
+                            var ct = (cfg && cfg.video && cfg.video.contentType) ? String(cfg.video.contentType).toLowerCase() : '';
+                            if (ct.indexOf('av01') !== -1 || ct.indexOf('av1') !== -1) {
+                                return Promise.resolve({ supported: false, smooth: false, powerEfficient: false });
+                            }
+                        } catch(e) {}
                         return origDecode(cfg).then(function(res) {
                             if (cfg && cfg.video && cfg.video.height && cfg.video.height <= tvH) {
                                 return { supported: true, smooth: true, powerEfficient: true };
@@ -296,7 +307,15 @@ class TvActivity : AppCompatActivity() {
                 }
             } catch(e) {}
 
-            try { localStorage.removeItem('yt-player-quality'); } catch(e) {}
+            try {
+                localStorage.removeItem('yt-player-quality');
+                var nowTs = Date.now();
+                localStorage.setItem('yt-player-bandwidth', JSON.stringify({
+                    data: JSON.stringify({ delay: 0.05, bps: 35000000 }),
+                    expiration: nowTs + 2592000000,
+                    creation: nowTs
+                }));
+            } catch(e) {}
 
             // 2. Deep Ad-Stripper (Response.prototype.json + JSON.parse + XHR)
             function stripAds(obj) {
@@ -318,7 +337,9 @@ class TvActivity : AppCompatActivity() {
             var origParse = JSON.parse;
             JSON.parse = function() {
                 var res = origParse.apply(this, arguments);
-                if (res && typeof res === 'object') stripAds(res);
+                if (res && typeof res === 'object' && (res.adPlacements || res.playerAds || res.adSlots || res.playerResponse)) {
+                    stripAds(res);
+                }
                 return res;
             };
 
@@ -361,7 +382,7 @@ class TvActivity : AppCompatActivity() {
                     'ytlr-toggle-button-renderer.focused, ytlr-pivot-tab-renderer.focused { ' +
                     '  outline: 4px solid #00E5FF !important; ' +
                     '  outline-offset: 2px !important; ' +
-                    '  box-shadow: 0 0 18px 4px rgba(0, 229, 255, 0.9), 0 0 6px 2px rgba(255, 255, 255, 0.9) !important; ' +
+                    '  box-shadow: none !important; ' +
                     '  border-radius: 10px !important; ' +
                     '  z-index: 999 !important; ' +
                     '}' +
@@ -385,6 +406,7 @@ class TvActivity : AppCompatActivity() {
                 var isAd = (p && (p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting'))) ||
                            !!document.querySelector('.ytp-ad-player-overlay, ytlr-ad-overlay');
                 var v = document.querySelector('video');
+                if (v && v.preload !== 'auto') { try { v.preload = 'auto'; } catch(e) {} }
                 if (isAd) {
                     wasAd = true;
                     var skip = document.querySelector('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, ytlr-skip-button, button[class*="skip"]');
@@ -405,7 +427,7 @@ class TvActivity : AppCompatActivity() {
                         try { v.playbackRate = 1.0; } catch(e) {}
                     }
                 }
-            }, 500);
+            }, 900);
         })();
         """.trimIndent()
     }
