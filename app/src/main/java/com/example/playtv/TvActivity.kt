@@ -147,13 +147,13 @@ class TvActivity : AppCompatActivity() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                     super.onPageStarted(view, url, favicon)
                     view?.evaluateJavascript(buildTvCoreJs(), null)
-                    if (isLightMode) applyThemeMode()
+                    applyThemeMode()
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     view?.evaluateJavascript(buildTvCoreJs(), null)
-                    if (isLightMode) applyThemeMode()
+                    applyThemeMode()
                     view?.requestFocus()
                 }
             }
@@ -317,13 +317,27 @@ class TvActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (::webView.isInitialized) webView.onResume()
+        if (::webView.isInitialized) {
+            webView.onResume()
+            webView.resumeTimers()
+        }
     }
 
     override fun onPause() {
-        super.onPause()
-        if (::webView.isInitialized) webView.onPause()
+        if (::webView.isInitialized) {
+            webView.evaluateJavascript("document.querySelectorAll('video').forEach(function(v){try{v.pause();}catch(e){}});", null)
+            webView.onPause()
+            webView.pauseTimers()
+        }
         CookieManager.getInstance().flush()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        if (::webView.isInitialized) {
+            webView.evaluateJavascript("document.querySelectorAll('video').forEach(function(v){try{v.pause();}catch(e){}});", null)
+        }
+        super.onStop()
     }
 
     override fun onDestroy() {
@@ -357,14 +371,14 @@ class TvActivity : AppCompatActivity() {
             if (window.__ptTvCoreReady) return;
             window.__ptTvCoreReady = true;
 
-            // 1. Block AV1 software decoding only (keeps 144p to 1080p H.264/VP9 smooth in hardware)
+            // 1. Block AV1 (keeps 144p-1080p H.264/VP9 hardware smooth)
             try {
                 localStorage.removeItem('yt-player-bandwidth');
                 if (window.MediaSource && MediaSource.isTypeSupported) {
                     var origMs = MediaSource.isTypeSupported.bind(MediaSource);
                     MediaSource.isTypeSupported = function(t) {
-                        var s = String(t || '').toLowerCase();
-                        if (s.indexOf('av01') !== -1 || s.indexOf('av1') !== -1) return false;
+                        var str = String(t || '').toLowerCase();
+                        if (str.indexOf('av01') !== -1 || str.indexOf('av1') !== -1) return false;
                         return origMs(t);
                     };
                 }
@@ -382,27 +396,24 @@ class TvActivity : AppCompatActivity() {
                 }
             } catch(e) {}
 
-            // 2. Fast, Zero-Lag Ad & Home Banner Stripper (runs ONLY on YouTube API payloads)
+            // 2. Zero-Lag JSON Ad & Home/Refresh Banner Stripper
             function isBannerKey(k) {
                 var l = k.toLowerCase();
                 return l.indexOf('masthead') !== -1 || l.indexOf('bannerpromo') !== -1 ||
                        l.indexOf('tvbanner') !== -1 || l.indexOf('spotlight') !== -1 ||
                        l.indexOf('heroshelf') !== -1 || l.indexOf('adslot') !== -1 ||
-                       l.indexOf('featuredvideo') !== -1 || l.indexOf('carouselheader') !== -1;
+                       l.indexOf('featuredvideo') !== -1 || l.indexOf('carouselheader') !== -1 ||
+                       l.indexOf('brandvideo') !== -1 || l.indexOf('primetimepromo') !== -1 ||
+                       l.indexOf('promotedsparkles') !== -1;
             }
 
             function isBannerItem(item) {
                 if (!item || typeof item !== 'object') return false;
                 var ks = Object.keys(item);
-                for (var i = 0; i < ks.length; i++) {
-                    if (isBannerKey(ks[i])) return true;
-                }
+                for (var i = 0; i < ks.length; i++) if (isBannerKey(ks[i])) return true;
                 if (item.shelfRenderer && item.shelfRenderer.content) {
-                    var c = item.shelfRenderer.content;
-                    var cks = Object.keys(c);
-                    for (var j = 0; j < cks.length; j++) {
-                        if (isBannerKey(cks[j])) return true;
-                    }
+                    var cks = Object.keys(item.shelfRenderer.content);
+                    for (var j = 0; j < cks.length; j++) if (isBannerKey(cks[j])) return true;
                 }
                 return false;
             }
@@ -412,15 +423,11 @@ class TvActivity : AppCompatActivity() {
                 try {
                     if (Array.isArray(obj)) {
                         for (var i = obj.length - 1; i >= 0; i--) {
-                            if (isBannerItem(obj[i])) {
-                                obj.splice(i, 1);
-                            } else {
-                                cleanYouTubeJson(obj[i], depth + 1);
-                            }
+                            if (isBannerItem(obj[i])) obj.splice(i, 1);
+                            else cleanYouTubeJson(obj[i], depth + 1);
                         }
                         return obj;
                     }
-
                     if (obj.adPlacements) obj.adPlacements = [];
                     if (obj.playerAds) obj.playerAds = [];
                     if (obj.adSlots) obj.adSlots = [];
@@ -431,19 +438,13 @@ class TvActivity : AppCompatActivity() {
                     for (var k = 0; k < objKeys.length; k++) {
                         if (isBannerKey(objKeys[k])) delete obj[objKeys[k]];
                     }
-
                     if (obj.header && typeof obj.header === 'object') {
-                        if (isBannerItem(obj.header) || obj.header.carouselHeaderRenderer) {
-                            delete obj.header;
-                        }
+                        if (isBannerItem(obj.header) || obj.header.carouselHeaderRenderer) delete obj.header;
                     }
-
-                    var keys = ['playerResponse', 'contents', 'tvBrowseRenderer', 'content', 'tvSurfaceContentRenderer', 'sectionListRenderer', 'twoColumnBrowseResultsRenderer', 'tabs', 'tabRenderer', 'onResponseReceivedActions', 'onResponseReceivedEndpoints', 'reloadContinuationItemsCommand', 'appendContinuationItemsAction', 'continuationContents', 'sectionListContinuation', 'continuationItems', 'items', 'shelves'];
+                    var keys = ['playerResponse','contents','tvBrowseRenderer','content','tvSurfaceContentRenderer','sectionListRenderer','twoColumnBrowseResultsRenderer','tabs','tabRenderer','onResponseReceivedActions','onResponseReceivedEndpoints','reloadContinuationItemsCommand','appendContinuationItemsAction','continuationContents','sectionListContinuation','continuationItems','items','shelves'];
                     for (var m = 0; m < keys.length; m++) {
                         var prop = keys[m];
-                        if (obj[prop] && typeof obj[prop] === 'object') {
-                            cleanYouTubeJson(obj[prop], depth + 1);
-                        }
+                        if (obj[prop] && typeof obj[prop] === 'object') cleanYouTubeJson(obj[prop], depth + 1);
                     }
                 } catch(e) {}
                 return obj;
@@ -452,8 +453,8 @@ class TvActivity : AppCompatActivity() {
             function shouldClean(res) {
                 return res && typeof res === 'object' && (
                     res.adPlacements || res.playerAds || res.adSlots || res.playerResponse ||
-                    res.contents || res.onResponseReceivedActions || res.onResponseReceivedEndpoints || res.continuationContents ||
-                    res.tvBrowseRenderer || res.header
+                    res.contents || res.onResponseReceivedActions || res.onResponseReceivedEndpoints ||
+                    res.continuationContents || res.tvBrowseRenderer || res.header
                 );
             }
 
@@ -466,7 +467,6 @@ class TvActivity : AppCompatActivity() {
                 if (shouldClean(res)) cleanYouTubeJson(res, 0);
                 return res;
             };
-
             if (window.Response && Response.prototype && Response.prototype.json) {
                 var origResJson = Response.prototype.json;
                 Response.prototype.json = function() {
@@ -477,81 +477,59 @@ class TvActivity : AppCompatActivity() {
                 };
             }
 
-            // 3. Proper Fullscreen Fit + Lightweight White Focus Glow + Clean Text/Badges
+            // 3. Fullscreen Fit + Fast White Focus Glow + Clean Text/Time/Dots
             function injectTvCss() {
-                var host = document.head || document.documentElement; if (!host || document.getElementById('pt-tv-core-css')) return;
+                var host = document.head || document.documentElement;
+                if (!host || document.getElementById('pt-tv-core-css')) return;
+                if (!document.querySelector('meta[name="viewport"]')) {
+                    var mv = document.createElement('meta');
+                    mv.name = 'viewport';
+                    mv.content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no';
+                    host.appendChild(mv);
+                }
                 var s = document.createElement('style');
                 s.id = 'pt-tv-core-css';
                 s.textContent =
-                    'html, body { width: 100vw !important; height: 100vh !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; background-color: #000000 !important; }' +
-                    'ytlr-app { width: 100vw !important; height: 100vh !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; ' +
-                    '  background-color: #000000 !important; background-image: none !important; ' +
-                    '}' +
-                    'ytlr-browse-page, ytlr-surface-content-renderer, ytlr-search-page { ' +
-                    '  background-color: #000000 !important; background-image: none !important; ' +
-                    '}' +
-                    'ytlr-background-renderer, ytlr-entity-background-renderer, ytlr-surface-background-renderer, ' +
-                    'ytlr-browse-page > .ytlr-background, [class*="entity-background"] { ' +
-                    '  display: none !important; background: #000000 !important; ' +
-                    '}' +
-                    // Fast GPU-friendly white focus glow on tiles
+                    'html, body { width: 100vw !important; height: 100vh !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; }' +
+                    'html:not(.pt-light), html:not(.pt-light) body, html:not(.pt-light) ytlr-app, html:not(.pt-light) ytlr-browse-page, html:not(.pt-light) ytlr-surface-content-renderer, html:not(.pt-light) ytlr-search-page { ' +
+                    '  background-color: #000000 !important; background-image: none !important; }' +
+                    'ytlr-app { width: 100vw !important; height: 100vh !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; }' +
+                    'ytlr-background-renderer, ytlr-entity-background-renderer, ytlr-surface-background-renderer, ytlr-browse-page > .ytlr-background, [class*="entity-background"] { display: none !important; }' +
+                    // Fast GPU-friendly Strong White Focus Glow (Dark Mode)
                     'ytlr-tile-renderer.focused { outline: none !important; box-shadow: none !important; overflow: visible !important; z-index: 9999 !important; }' +
                     'ytlr-tile-renderer.focused ytlr-thumbnail-details { ' +
-                    '  outline: 5px solid #FFFFFF !important; ' +
-                    '  outline-offset: 2px !important; ' +
-                    '  box-shadow: 0 0 24px 8px rgba(255, 255, 255, 1), 0 0 48px 14px rgba(255, 255, 255, 0.65) !important; ' +
-                    '  border-radius: 12px !important; ' +
-                    '  overflow: visible !important; ' +
-                    '}' +
-                    'ytlr-button.focused, ytlr-button-renderer.focused, ' +
-                    'ytlr-guide-entry-renderer.focused, ytlr-compact-link-renderer.focused, ' +
-                    'ytlr-chip-cloud-chip-renderer.focused, ytlr-keyboard-key.focused, ' +
-                    'ytlr-toggle-button-renderer.focused, ytlr-pivot-tab-renderer.focused { ' +
-                    '  outline: 3px solid #FFFFFF !important; ' +
-                    '  outline-offset: 2px !important; ' +
-                    '  box-shadow: 0 0 10px 2px rgba(255, 255, 255, 0.7) !important; ' +
-                    '  border-radius: 10px !important; ' +
-                    '  z-index: 999 !important; ' +
-                    '}' +
-                    'video, .html5-main-video, .html5-video-player, .html5-video-container, #movie_player, ' +
-                    'ytlr-player, ytlr-watch-page, ytlr-watch-metadata, .ytlr-watch-page { ' +
-                    '  outline: none !important; box-shadow: none !important; border-radius: 0 !important; ' +
-                    '}' +
-                    '.ad-showing .ytp-ad-overlay-container, .ytp-ad-module, ' +
-                    'ytlr-ad-slot-renderer, ytlr-tv-masthead-renderer, ytlr-masthead-renderer, ' +
-                    'ytlr-hero-shelf-renderer, ytlr-spotlight-renderer, ytlr-carousel-header-renderer, ' +
-                    'ytlr-tv-banner-renderer, ytlr-featured-video-renderer, ytlr-surface-header-renderer, ' +
-                    'ytlr-device-deprecation-dialog, ytlr-upgrade-dialog, [class*="deprecation"], [class*="device-upgrade"] { ' +
-                    '  display: none !important; height: 0 !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; pointer-events: none !important; ' +
-                    '}' +
-                    // Clean text & time badges (no black boxes, no Settings menu interference)
-                    'ytlr-watch-metadata yt-formatted-string, ytlr-watch-metadata span, ' +
-                    'ytlr-player-overlay yt-formatted-string, ytlr-player-overlay span, ' +
-                    'ytlr-tile-metadata-renderer yt-formatted-string, ytlr-tile-metadata-renderer span, ' +
-                    'ytlr-tile-renderer yt-formatted-string, ytlr-tile-renderer .ytlr-tile-metadata-renderer, ' +
-                    'ytlr-shelf-renderer .ytlr-shelf-header-renderer yt-formatted-string, ' +
-                    'ytlr-video-title, ytlr-line-renderer, ytlr-line-renderer *, ' +
-                    'ytlr-metadata-line-renderer, ytlr-metadata-line-renderer *, ' +
-                    'ytlr-thumbnail-overlay-time-status-renderer, ytlr-thumbnail-overlay-time-status-renderer *, ' +
-                    'ytlr-time-status-renderer, ytlr-time-status-renderer *, [class*="time-status"], ' +
-                    'ytlr-tooltip, ytlr-tooltip *, ytlr-tooltip-renderer, ytlr-tooltip-renderer *, ' +
-                    'ytlr-button yt-formatted-string, ytlr-button yt-formatted-string *, ' +
-                    'ytlr-toggle-button-renderer yt-formatted-string, ytlr-toggle-button-renderer yt-formatted-string *, ' +
-                    'ytlr-watch-page yt-formatted-string, ytlr-watch-page yt-formatted-string *, ' +
-                    'ytlr-line-renderer *::before, ytlr-line-renderer *::after, ' +
-                    'ytlr-metadata-line-renderer *::before, ytlr-metadata-line-renderer *::after, ' +
-                    'ytlr-watch-metadata *, ytlr-watch-metadata *::before, ytlr-watch-metadata *::after, ' +
-                    'ytlr-player-overlay [class*="time"], ytlr-player-overlay [class*="time"] *, ' +
-                    'ytlr-progress-bar [class*="time"], ytlr-progress-bar [class*="timestamp"], ' +
-                    'ytlr-watch-page [class*="separator"], ytlr-watch-page [class*="bullet"], ytlr-watch-page [class*="dot"], ' +
-                    'yt-formatted-string::before, yt-formatted-string::after { ' +
-                    '  background: transparent !important; background-color: transparent !important; box-shadow: none !important; ' +
-                    '}' +
+                    '  outline: 4px solid #FFFFFF !important; outline-offset: 2px !important; ' +
+                    '  box-shadow: 0 0 16px 4px rgba(255,255,255,0.95), 0 0 28px 8px rgba(255,255,255,0.45) !important; ' +
+                    '  border-radius: 12px !important; overflow: visible !important; }' +
+                    'ytlr-button.focused, ytlr-button-renderer.focused, ytlr-guide-entry-renderer.focused, ytlr-compact-link-renderer.focused, ' +
+                    'ytlr-chip-cloud-chip-renderer.focused, ytlr-keyboard-key.focused, ytlr-toggle-button-renderer.focused, ytlr-pivot-tab-renderer.focused { ' +
+                    '  outline: 3px solid #FFFFFF !important; outline-offset: 2px !important; ' +
+                    '  box-shadow: 0 0 10px 2px rgba(255,255,255,0.75) !important; border-radius: 10px !important; z-index: 999 !important; }' +
+                    'video, .html5-main-video, .html5-video-player, .html5-video-container, #movie_player, ytlr-player, ytlr-watch-page, ytlr-watch-metadata, .ytlr-watch-page { ' +
+                    '  outline: none !important; box-shadow: none !important; border-radius: 0 !important; }' +
+                    // Block Ads, Mastheads & Banners
+                    '.ad-showing .ytp-ad-overlay-container, .ytp-ad-module, ytlr-ad-slot-renderer, ytlr-tv-masthead-renderer, ytlr-masthead-renderer, ' +
+                    'ytlr-hero-shelf-renderer, ytlr-spotlight-renderer, ytlr-carousel-header-renderer, ytlr-tv-banner-renderer, ytlr-featured-video-renderer, ' +
+                    'ytlr-surface-header-renderer, ytlr-device-deprecation-dialog, ytlr-upgrade-dialog, [class*="deprecation"], [class*="device-upgrade"] { ' +
+                    '  display: none !important; height: 0 !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; pointer-events: none !important; }' +
+                    // Remove black boxes behind titles, dots, minutes & button labels (Settings menu untouched)
+                    'ytlr-watch-metadata yt-formatted-string, ytlr-watch-metadata span, ytlr-player-overlay yt-formatted-string, ytlr-player-overlay span, ' +
+                    'ytlr-tile-metadata-renderer yt-formatted-string, ytlr-tile-metadata-renderer span, ytlr-tile-renderer yt-formatted-string, ' +
+                    'ytlr-shelf-renderer .ytlr-shelf-header-renderer yt-formatted-string, ytlr-video-title, ytlr-line-renderer, ytlr-line-renderer *, ' +
+                    'ytlr-metadata-line-renderer, ytlr-metadata-line-renderer *, ytlr-thumbnail-overlay-time-status-renderer, ytlr-thumbnail-overlay-time-status-renderer *, ' +
+                    'ytlr-time-status-renderer, ytlr-time-status-renderer *, [class*="time-status"], ytlr-tooltip, ytlr-tooltip *, ytlr-tooltip-renderer, ytlr-tooltip-renderer *, ' +
+                    'ytlr-button yt-formatted-string, ytlr-button yt-formatted-string *, ytlr-toggle-button-renderer yt-formatted-string, ytlr-toggle-button-renderer yt-formatted-string *, ' +
+                    'ytlr-watch-page yt-formatted-string, ytlr-watch-page yt-formatted-string *, ytlr-watch-metadata *, ytlr-watch-metadata *::before, ytlr-watch-metadata *::after, ' +
+                    'ytlr-line-renderer *::before, ytlr-line-renderer *::after, ytlr-metadata-line-renderer *::before, ytlr-metadata-line-renderer *::after, ' +
+                    'ytlr-player-overlay [class*="time"], ytlr-player-overlay [class*="time"] *, ytlr-progress-bar [class*="time"], ytlr-progress-bar [class*="timestamp"], ' +
+                    'ytlr-watch-page [class*="separator"], ytlr-watch-page [class*="bullet"], ytlr-watch-page [class*="dot"], yt-formatted-string::before, yt-formatted-string::after { ' +
+                    '  background: transparent !important; background-color: transparent !important; box-shadow: none !important; }' +
+                    'ytlr-thumbnail-overlay-time-status-renderer *, ytlr-time-status-renderer *, [class*="time-status"] { text-shadow: 0 1px 4px rgba(0,0,0,0.95) !important; }' +
                     'ytlr-badge-supported-renderer [class*="live"], ytlr-badge-supported-renderer [class*="LIVE"] { background-color: #CC0000 !important; color: #FFFFFF !important; }' +
-                    'ytlr-metadata-line-renderer svg, ytlr-line-renderer svg, ytlr-tile-metadata-renderer yt-icon, ytlr-tile-metadata-renderer svg { ' +
-                    '  filter: none !important; box-shadow: none !important; background: transparent !important; ' +
-                    '}';
-                host.appendChild(s); var lt = document.getElementById('pt-tv-light-css'); if (lt) host.appendChild(lt);
+                    'ytlr-metadata-line-renderer svg, ytlr-line-renderer svg, ytlr-tile-metadata-renderer yt-icon, ytlr-tile-metadata-renderer svg { filter: none !important; box-shadow: none !important; background: transparent !important; }';
+                host.appendChild(s);
+                var lt = document.getElementById('pt-tv-light-css');
+                if (lt) host.appendChild(lt);
             }
             injectTvCss();
 
@@ -575,8 +553,7 @@ class TvActivity : AppCompatActivity() {
                     if (wasAd) {
                         wasAd = false;
                         try {
-                            v.playbackRate = 1.0;
-                            v.muted = false;
+                            v.playbackRate = 1.0; v.muted = false;
                             if (v.paused && !v.ended) v.play().catch(function(){});
                         } catch(e) {}
                     } else if (v.playbackRate > 2.0) {
@@ -590,7 +567,7 @@ class TvActivity : AppCompatActivity() {
 
     private fun applyThemeMode() {
         val enable = if (isLightMode) "true" else "false"
-        val bgCol = if (isLightMode) Color.WHITE else Color.BLACK
+        val bgCol = if (isLightMode) Color.parseColor("#F9F9F9") else Color.BLACK
         if (::rootLayout.isInitialized) rootLayout.setBackgroundColor(bgCol)
         if (::webView.isInitialized) webView.setBackgroundColor(bgCol)
         val js = """
@@ -601,43 +578,76 @@ class TvActivity : AppCompatActivity() {
 
                 function syncWatchClass() {
                     var h = (window.location.hash || '') + (window.location.pathname || '');
-                    var isWatch = h.indexOf('/watch') !== -1 || !!document.querySelector('video[src]');
+                    var wp = document.querySelector('ytlr-watch-page');
+                    var wpVis = wp && wp.offsetWidth > 0 && wp.offsetHeight > 0 && getComputedStyle(wp).display !== 'none';
+                    var isWatch = h.indexOf('/watch') !== -1 || h.indexOf('/shorts') !== -1 || !!wpVis;
                     if (isWatch) document.documentElement.classList.add('pt-watching');
                     else document.documentElement.classList.remove('pt-watching');
                 }
 
                 if ($enable) {
+                    document.documentElement.classList.add('pt-light');
                     syncWatchClass();
+                    if (!window.__ptHashHook) {
+                        window.__ptHashHook = true;
+                        window.addEventListener('hashchange', syncWatchClass);
+                    }
                     if (!window.__ptWatchTimer) {
-                        window.__ptWatchTimer = setInterval(syncWatchClass, 500);
+                        window.__ptWatchTimer = setInterval(syncWatchClass, 400);
                     }
                     if (!existing && host) {
                         var s = document.createElement('style');
                         s.id = id;
                         s.textContent =
-                            // Invert html ONLY when browsing (NOT while watching video)
-                            'html:not(.pt-watching) { filter: invert(0.95) hue-rotate(180deg) !important; background-color: #000000 !important; }' +
-                            // Counter-invert thumbnails, avatars, images & YouTube logo so colors stay 100% natural
-                            'html:not(.pt-watching) img, html:not(.pt-watching) picture, html:not(.pt-watching) canvas, ' +
-                            'html:not(.pt-watching) ytlr-thumbnail-details, html:not(.pt-watching) ytlr-logo-renderer, ' +
-                            'html:not(.pt-watching) [style*="background-image"] { ' +
-                            '  filter: invert(1) hue-rotate(180deg) !important; ' +
-                            '}' +
-                            // Prevent double-inversion inside thumbnail-details
-                            'html:not(.pt-watching) ytlr-thumbnail-details img, ' +
-                            'html:not(.pt-watching) ytlr-thumbnail-details [style*="background-image"] { ' +
-                            '  filter: none !important; ' +
-                            '}' +
-                            // Strong White Focus Border + Glow visible from far away in Light Mode
-                            'html:not(.pt-watching) ytlr-tile-renderer.focused ytlr-thumbnail-details { ' +
-                            '  outline: 5px solid #FFFFFF !important; ' +
-                            '  box-shadow: 0 0 20px 6px rgba(255,255,255,1), 0 0 36px 10px rgba(0,0,0,0.55) !important; ' +
-                            '}';
+                            // Native Light Mode (ZERO filter:invert -> Zero lag & 100% original thumbnails)
+                            'html.pt-light:not(.pt-watching), html.pt-light:not(.pt-watching) body, ' +
+                            'html.pt-light:not(.pt-watching) ytlr-app, html.pt-light:not(.pt-watching) ytlr-browse-page, ' +
+                            'html.pt-light:not(.pt-watching) ytlr-surface-content-renderer, html.pt-light:not(.pt-watching) ytlr-search-page, ' +
+                            'html.pt-light:not(.pt-watching) ytlr-tv-surface-content-renderer { ' +
+                            '  background-color: #F4F4F4 !important; background-image: none !important; color: #0F0F0F !important; }' +
+                            // Sidebar, Guide, Settings & Dialogs
+                            'html.pt-light:not(.pt-watching) ytlr-guide-renderer, html.pt-light:not(.pt-watching) ytlr-pivot-bar-renderer, ' +
+                            'html.pt-light:not(.pt-watching) ytlr-settings-page, html.pt-light:not(.pt-watching) ytlr-settings-category-renderer, ' +
+                            'html.pt-light:not(.pt-watching) ytlr-setting-item-renderer, html.pt-light:not(.pt-watching) ytlr-dialog, ' +
+                            'html.pt-light:not(.pt-watching) ytlr-modal-dialog, html.pt-light:not(.pt-watching) ytlr-popup-container, ' +
+                            'html.pt-light:not(.pt-watching) ytlr-menu-renderer, html.pt-light:not(.pt-watching) ytlr-multi-page-menu-renderer { ' +
+                            '  background-color: #FFFFFF !important; color: #0F0F0F !important; }' +
+                            // Search Bar, Keyboard Keys, Chips & Buttons
+                            'html.pt-light:not(.pt-watching) ytlr-search-box, html.pt-light:not(.pt-watching) ytlr-search-text-box, ' +
+                            'html.pt-light:not(.pt-watching) ytlr-keyboard-key, html.pt-light:not(.pt-watching) ytlr-chip-cloud-chip-renderer, ' +
+                            'html.pt-light:not(.pt-watching) ytlr-button, html.pt-light:not(.pt-watching) ytlr-button-renderer, ' +
+                            'html.pt-light:not(.pt-watching) ytlr-toggle-button-renderer, html.pt-light:not(.pt-watching) ytlr-compact-link-renderer { ' +
+                            '  background-color: #E4E4E4 !important; color: #0F0F0F !important; }' +
+                            // Crisp Dark Text & Icons (YouTube Red #FF0000 logo stays untouched)
+                            'html.pt-light:not(.pt-watching) yt-formatted-string, html.pt-light:not(.pt-watching) span, ' +
+                            'html.pt-light:not(.pt-watching) h1, html.pt-light:not(.pt-watching) h2, html.pt-light:not(.pt-watching) h3, ' +
+                            'html.pt-light:not(.pt-watching) input, html.pt-light:not(.pt-watching) yt-icon { color: #0F0F0F !important; }' +
+                            'html.pt-light:not(.pt-watching) ytlr-metadata-line-renderer yt-formatted-string, ' +
+                            'html.pt-light:not(.pt-watching) ytlr-metadata-line-renderer span { color: #4A4A4A !important; }' +
+                            // Keep YouTube Red Play Icon intact, darken wordmark letters
+                            'html.pt-light:not(.pt-watching) ytlr-logo-renderer svg path:nth-of-type(n+3) { fill: #0F0F0F !important; }' +
+                            // Keep Thumbnail Time Badges crisp white
+                            'html.pt-light:not(.pt-watching) ytlr-thumbnail-overlay-time-status-renderer *, ' +
+                            'html.pt-light:not(.pt-watching) ytlr-time-status-renderer *, ' +
+                            'html.pt-light:not(.pt-watching) [class*="time-status"] { color: #FFFFFF !important; }' +
+                            // Strong White Focus Line + High-Contrast Glow visible from far in Light Mode
+                            'html.pt-light:not(.pt-watching) ytlr-tile-renderer.focused ytlr-thumbnail-details { ' +
+                            '  outline: 4px solid #FFFFFF !important; outline-offset: 1px !important; ' +
+                            '  box-shadow: 0 0 0 7px #111111, 0 0 22px 8px rgba(0,0,0,0.55) !important; }' +
+                            'html.pt-light:not(.pt-watching) ytlr-button.focused, html.pt-light:not(.pt-watching) ytlr-button-renderer.focused, ' +
+                            'html.pt-light:not(.pt-watching) ytlr-guide-entry-renderer.focused, html.pt-light:not(.pt-watching) ytlr-compact-link-renderer.focused, ' +
+                            'html.pt-light:not(.pt-watching) ytlr-chip-cloud-chip-renderer.focused, html.pt-light:not(.pt-watching) ytlr-keyboard-key.focused, ' +
+                            'html.pt-light:not(.pt-watching) ytlr-toggle-button-renderer.focused, html.pt-light:not(.pt-watching) ytlr-pivot-tab-renderer.focused { ' +
+                            '  background-color: #111111 !important; color: #FFFFFF !important; ' +
+                            '  outline: 3px solid #FFFFFF !important; box-shadow: 0 0 0 5px #111111, 0 0 14px 4px rgba(0,0,0,0.45) !important; }' +
+                            'html.pt-light:not(.pt-watching) .focused yt-formatted-string, html.pt-light:not(.pt-watching) .focused span, ' +
+                            'html.pt-light:not(.pt-watching) .focused yt-icon { color: #FFFFFF !important; }';
                         host.appendChild(s);
                     }
                 } else {
-                    if (window.__ptWatchTimer) { clearInterval(window.__ptWatchTimer); window.__ptWatchTimer = null; }
+                    document.documentElement.classList.remove('pt-light');
                     document.documentElement.classList.remove('pt-watching');
+                    if (window.__ptWatchTimer) { clearInterval(window.__ptWatchTimer); window.__ptWatchTimer = null; }
                     if (existing) existing.remove();
                 }
             })();
