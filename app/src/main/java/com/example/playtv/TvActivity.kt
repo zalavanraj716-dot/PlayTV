@@ -518,7 +518,11 @@ class TvActivity : AppCompatActivity() {
                     'ytlr-tile-metadata-renderer yt-formatted-string, ytlr-tile-metadata-renderer span, ' +
                     'ytlr-tile-renderer yt-formatted-string, ytlr-tile-renderer .ytlr-tile-metadata-renderer, ' +
                     'ytlr-shelf-renderer .ytlr-shelf-header-renderer yt-formatted-string, ' +
-                    'ytlr-video-title, ytlr-line-renderer, ytlr-metadata-line-renderer { ' +
+                    'ytlr-video-title, ytlr-line-renderer, ytlr-line-renderer *, ytlr-line-renderer *::before, ytlr-line-renderer *::after, ' +
+                    'ytlr-metadata-line-renderer, ytlr-metadata-line-renderer *, ytlr-metadata-line-renderer *::before, ytlr-metadata-line-renderer *::after, ' +
+                    'ytlr-watch-metadata *, ytlr-watch-metadata *::before, ytlr-watch-metadata *::after, ' +
+                    'ytlr-tile-metadata-renderer *, ytlr-tile-metadata-renderer *::before, ytlr-tile-metadata-renderer *::after, ' +
+                    'yt-formatted-string::before, yt-formatted-string::after { ' +
                     '  background: transparent !important; ' +
                     '  background-color: transparent !important; ' +
                     '  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.85) !important; ' +

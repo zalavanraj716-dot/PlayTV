@@ -511,6 +511,27 @@ class TvActivity : AppCompatActivity() {
                     'ytlr-tv-banner-renderer, ytlr-featured-video-renderer, ytlr-surface-header-renderer, ' +
                     'ytlr-device-deprecation-dialog, ytlr-upgrade-dialog, [class*="deprecation"], [class*="device-upgrade"] { ' +
                     '  display: none !important; height: 0 !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; pointer-events: none !important; ' +
+                    '}' +
+                    // 1. Remove black highlight box behind text (Watch player + Home tiles, excluding Settings/Buttons)
+                    'ytlr-watch-metadata yt-formatted-string, ytlr-watch-metadata span, ' +
+                    'ytlr-player-overlay yt-formatted-string, ytlr-player-overlay span, ' +
+                    'ytlr-tile-metadata-renderer yt-formatted-string, ytlr-tile-metadata-renderer span, ' +
+                    'ytlr-tile-renderer yt-formatted-string, ytlr-tile-renderer .ytlr-tile-metadata-renderer, ' +
+                    'ytlr-shelf-renderer .ytlr-shelf-header-renderer yt-formatted-string, ' +
+                    'ytlr-video-title, ytlr-line-renderer, ytlr-metadata-line-renderer { ' +
+                    '  background: transparent !important; ' +
+                    '  background-color: transparent !important; ' +
+                    '  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.85) !important; ' +
+                    '}' +
+                    // 2. Make Home/Browse page background pure black (hide big backdrop image)
+                    'html, body, ytlr-app, ytlr-browse-page, ytlr-surface-content-renderer, ytlr-search-page { ' +
+                    '  background-color: #000000 !important; ' +
+                    '  background-image: none !important; ' +
+                    '}' +
+                    'ytlr-background-renderer, ytlr-entity-background-renderer, ytlr-surface-background-renderer, ' +
+                    'ytlr-browse-page > .ytlr-background, [class*="entity-background"] { ' +
+                    '  display: none !important; ' +
+                    '  background: #000000 !important; ' +
                     '}';
                 document.head.appendChild(s);
             }
