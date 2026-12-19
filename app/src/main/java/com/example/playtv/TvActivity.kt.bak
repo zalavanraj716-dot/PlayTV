@@ -129,6 +129,34 @@ class TvActivity : AppCompatActivity() {
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
+                // PLAYTV_HIDE_MASTHEAD_FIX
+                view?.evaluateJavascript("""
+                    (function(){
+                      try {
+                        if (!document.getElementById('playtv-no-masthead-css')) {
+                          var st = document.createElement('style');
+                          st.id = 'playtv-no-masthead-css';
+                          st.innerHTML = 'ytlr-tv-masthead-renderer, ytlr-masthead-renderer, ytlr-ad-slot-renderer, ytlr-hero-shelf-renderer, ytlr-promoted-sparkles-web-renderer, [class*="masthead"], [class*="ad-slot"] { display: none !important; height: 0 !important; min-height: 0 !important; max-height: 0 !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; pointer-events: none !important; }';
+                          (document.head || document.documentElement).appendChild(st);
+                        }
+                        var hideMasthead = function() {
+                          var nodes = document.querySelectorAll('ytlr-tv-masthead-renderer, ytlr-masthead-renderer, ytlr-ad-slot-renderer, ytlr-hero-shelf-renderer');
+                          for (var i = 0; i < nodes.length; i++) {
+                            var shelf = nodes[i].closest('ytlr-shelf-renderer, ytlr-surface-header-renderer') || nodes[i];
+                            shelf.style.display = 'none';
+                            shelf.style.height = '0px';
+                            shelf.style.margin = '0px';
+                          }
+                        };
+                        hideMasthead();
+                        if (!window.__playtvMastheadObs) {
+                          window.__playtvMastheadObs = new MutationObserver(hideMasthead);
+                          window.__playtvMastheadObs.observe(document.documentElement, { childList: true, subtree: true });
+                        }
+                      } catch(e) {}
+                    })();
+                """.trimIndent(), null)
+
                 // PLAYTV_NO_DEPRECATION_FIX
                 view?.evaluateJavascript("""
                     (function(){
