@@ -529,6 +529,10 @@ class TvActivity : AppCompatActivity() {
                     'ytlr-metadata-line-renderer, ytlr-metadata-line-renderer *, ytlr-metadata-line-renderer *::before, ytlr-metadata-line-renderer *::after, ' +
                     'ytlr-watch-metadata *, ytlr-watch-metadata *::before, ytlr-watch-metadata *::after, ' +
                     'ytlr-tile-metadata-renderer *, ytlr-tile-metadata-renderer *::before, ytlr-tile-metadata-renderer *::after, ' +
+                    'ytlr-tooltip, ytlr-tooltip *, ytlr-tooltip-renderer, ytlr-tooltip-renderer *, ' +
+                    'ytlr-transport-controls-renderer [class*="label"], ytlr-transport-controls-renderer [class*="tooltip"], ' +
+                    'ytlr-transport-controls-renderer yt-formatted-string, ytlr-player-controls-overlay [class*="label"], ' +
+                    'ytlr-player-controls-overlay [class*="tooltip"], [class*="tooltip-text"], [class*="button-label"], ' +
                     'yt-formatted-string::before, yt-formatted-string::after { ' +
                     '  background: transparent !important; ' +
                     '  background-color: transparent !important; ' +
