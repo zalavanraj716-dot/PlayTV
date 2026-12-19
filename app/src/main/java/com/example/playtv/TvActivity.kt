@@ -559,6 +559,7 @@ class TvActivity : AppCompatActivity() {
 
     private fun applyThemeMode() {
         val enable = if (isLightMode) "true" else "false"
+        webView.setBackgroundColor(if (isLightMode) Color.WHITE else Color.BLACK)
         val js = """
             (function(){
                 var id = 'pt-tv-light-css';
@@ -568,34 +569,55 @@ class TvActivity : AppCompatActivity() {
                         var s = document.createElement('style');
                         s.id = id;
                         s.textContent =
-                            'html, body, ytlr-app, ytlr-browse-page, ytlr-surface-content-renderer, ytlr-search-page, ytlr-guide-renderer, ytlr-pivot-bar-renderer { ' +
-                            '  background-color: #FFFFFF !important; background: #FFFFFF !important; color: #0F0F0F !important; ' +
+                            // Full Light Mode across ALL outer & inner YouTube TV browse/home/search/sidebar containers
+                            'html, body, ytlr-app, ytlr-browse-page, ytlr-tv-browse-renderer, ' +
+                            'ytlr-surface-content-renderer, ytlr-tv-surface-content-renderer, ' +
+                            'ytlr-section-list-renderer, ytlr-shelf-renderer, ytlr-horizontal-list-renderer, ' +
+                            'ytlr-grid-renderer, ytlr-search-page, ytlr-guide-renderer, ytlr-guide-section-renderer, ' +
+                            'ytlr-pivot-bar-renderer, ytlr-pivot-tab-renderer, ytlr-browse-page > div, ' +
+                            'ytlr-surface-content-renderer > div, ytlr-tv-surface-content-renderer > div, ' +
+                            '.ytlr-app, .ytlr-browse-page, .ytlr-surface-content-renderer, .ytlr-guide-renderer, ' +
+                            '[class*="browse-page"], [class*="surface-content"], [class*="section-list"], [class*="guide-renderer"] { ' +
+                            '  background-color: #FFFFFF !important; ' +
+                            '  background-image: none !important; ' +
                             '}' +
+                            // Chips & Search box soft light gray
+                            'ytlr-chip-cloud-chip-renderer, ytlr-search-text-box, [class*="search-box"] { ' +
+                            '  background-color: #F2F2F2 !important; ' +
+                            '  color: #0F0F0F !important; ' +
+                            '}' +
+                            // Dark readable text & icons on Light UI
                             'ytlr-browse-page yt-formatted-string, ytlr-browse-page span, ' +
                             'ytlr-search-page yt-formatted-string, ytlr-search-page span, ' +
                             'ytlr-guide-renderer yt-formatted-string, ytlr-guide-renderer span, ' +
-                            'ytlr-shelf-renderer .ytlr-shelf-header-renderer yt-formatted-string { ' +
+                            'ytlr-shelf-renderer yt-formatted-string { ' +
                             '  color: #0F0F0F !important; text-shadow: none !important; ' +
                             '}' +
                             'ytlr-browse-page ytlr-metadata-line-renderer, ytlr-browse-page ytlr-metadata-line-renderer *, ' +
                             'ytlr-search-page ytlr-metadata-line-renderer, ytlr-search-page ytlr-metadata-line-renderer * { ' +
                             '  color: #606060 !important; ' +
                             '}' +
-                            'ytlr-guide-renderer svg, ytlr-guide-renderer yt-icon, ytlr-browse-page yt-icon { ' +
+                            'ytlr-guide-renderer svg, ytlr-guide-renderer yt-icon, ytlr-browse-page yt-icon, ytlr-search-page yt-icon { ' +
                             '  color: #0F0F0F !important; fill: #0F0F0F !important; ' +
                             '}' +
+                            // Keep duration text (34:51) white over thumbnails without box
                             'ytlr-thumbnail-overlay-time-status-renderer, ytlr-thumbnail-overlay-time-status-renderer *, ' +
                             'ytlr-time-status-renderer, ytlr-time-status-renderer * { ' +
                             '  color: #FFFFFF !important; background: transparent !important; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95) !important; ' +
                             '}' +
-                            'ytlr-watch-page, ytlr-player, ytlr-player-overlay { background-color: transparent !important; }' +
-                            'ytlr-watch-page yt-formatted-string, ytlr-watch-page span, ytlr-player-overlay yt-formatted-string, ytlr-player-overlay span { ' +
+                            // Keep Video Player & Red Progress Bar 100% Native YouTube
+                            'ytlr-watch-page, ytlr-player, ytlr-player-overlay, #movie_player { ' +
+                            '  background-color: #000000 !important; ' +
+                            '}' +
+                            'ytlr-watch-page yt-formatted-string, ytlr-watch-page span, ' +
+                            'ytlr-player-overlay yt-formatted-string, ytlr-player-overlay span { ' +
                             '  color: #FFFFFF !important; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9) !important; ' +
                             '}' +
                             '.ytp-play-progress, .ytlr-progress-bar__played, [class*="progress-bar-played"] { background-color: #FF0000 !important; }' +
+                            // Focused tile keeps white border + glow (with subtle outer shadow so it pops on white bg)
                             'ytlr-tile-renderer.focused, ytlr-tile-renderer.focused ytlr-thumbnail-details { ' +
                             '  outline: 4px solid #FFFFFF !important; ' +
-                            '  box-shadow: 0 0 14px 3px rgba(255, 255, 255, 0.95), 0 0 22px 6px rgba(0, 0, 0, 0.35) !important; ' +
+                            '  box-shadow: 0 0 12px 3px rgba(255, 255, 255, 0.95), 0 0 22px 6px rgba(0, 0, 0, 0.4) !important; ' +
                             '}';
                         document.head.appendChild(s);
                     }

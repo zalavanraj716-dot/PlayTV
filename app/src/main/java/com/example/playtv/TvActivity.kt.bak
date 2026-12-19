@@ -6,12 +6,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
-import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -25,7 +21,6 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
-import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
@@ -79,6 +74,9 @@ class TvActivity : AppCompatActivity() {
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
             isFocusable = true
             isFocusableInTouchMode = true
+            isHorizontalScrollBarEnabled = false
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
 
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -90,6 +88,9 @@ class TvActivity : AppCompatActivity() {
             settings.useWideViewPort = true
             settings.loadWithOverviewMode = true
             settings.setSupportZoom(false)
+            settings.builtInZoomControls = false
+            settings.displayZoomControls = false
+            settings.textZoom = 100
             settings.userAgentString =
                 "Mozilla/5.0 (SMART-TV; LINUX; Tizen 8.0) AppleWebKit/537.36 (KHTML, like Gecko) 128.0.6613.138/8.0 TV Safari/537.36"
 
@@ -147,6 +148,7 @@ class TvActivity : AppCompatActivity() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     view?.evaluateJavascript(buildTvCoreJs(), null)
+                    if (isLightMode) applyThemeMode()
                     view?.requestFocus()
                 }
             }
@@ -183,7 +185,6 @@ class TvActivity : AppCompatActivity() {
         return "https://www.youtube.com/tv#/"
     }
 
-
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
@@ -212,7 +213,7 @@ class TvActivity : AppCompatActivity() {
             return true
         }
 
-        // PLAYTV_THEME_TOGGLE_KEY: Remote '1' toggles Light Mode / Dark Mode
+        // Remote '1' toggles Native Light / Dark Mode
         if (event.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_1) {
             isLightMode = !isLightMode
             applyThemeMode()
@@ -327,29 +328,14 @@ class TvActivity : AppCompatActivity() {
     }
 
     private fun buildTvCoreJs(): String {
-        val tvW = maxOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels).coerceAtLeast(1920)
-        val tvH = minOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels).coerceAtLeast(1080)
         return """
         (function() {
             if (window.__ptTvCoreReady) return;
             window.__ptTvCoreReady = true;
 
-            // 1. Unlock 1080p60fps + Block AV1 software decoding (Force smooth H.264/VP9)
-            var tvW = $tvW;
-            var tvH = $tvH;
+            // 1. Block AV1 software decoding only (keeps 144p to 1080p H.264/VP9 smooth in hardware)
             try {
-                var targetDpr = (window.innerWidth && window.innerWidth > 0) ? (tvW / window.innerWidth) : 2;
-                if (targetDpr < 1) targetDpr = 1;
-                Object.defineProperty(window.screen, 'width', { get: function() { return tvW; }, configurable: true });
-                Object.defineProperty(window.screen, 'height', { get: function() { return tvH; }, configurable: true });
-                Object.defineProperty(window.screen, 'availWidth', { get: function() { return tvW; }, configurable: true });
-                Object.defineProperty(window.screen, 'availHeight', { get: function() { return tvH; }, configurable: true });
-                Object.defineProperty(window, 'outerWidth', { get: function() { return tvW; }, configurable: true });
-                Object.defineProperty(window, 'outerHeight', { get: function() { return tvH; }, configurable: true });
-                Object.defineProperty(window, 'devicePixelRatio', { get: function() { return targetDpr; }, configurable: true });
-            } catch(e) {}
-
-            try {
+                localStorage.removeItem('yt-player-bandwidth');
                 if (navigator.mediaCapabilities && navigator.mediaCapabilities.decodingInfo) {
                     var origDecode = navigator.mediaCapabilities.decodingInfo.bind(navigator.mediaCapabilities);
                     navigator.mediaCapabilities.decodingInfo = function(cfg) {
@@ -359,61 +345,38 @@ class TvActivity : AppCompatActivity() {
                                 return Promise.resolve({ supported: false, smooth: false, powerEfficient: false });
                             }
                         } catch(e) {}
-                        return origDecode(cfg).then(function(res) {
-                            if (cfg && cfg.video && cfg.video.height && cfg.video.height <= tvH) {
-                                return { supported: true, smooth: true, powerEfficient: true };
-                            }
-                            return res;
-                        }).catch(function() {
-                            return { supported: true, smooth: true, powerEfficient: true };
-                        });
+                        return origDecode(cfg);
                     };
                 }
             } catch(e) {}
 
-            try {
-                localStorage.removeItem('yt-player-quality');
-                var nowTs = Date.now();
-                localStorage.setItem('yt-player-bandwidth', JSON.stringify({
-                    data: JSON.stringify({ delay: 0.05, bps: 35000000 }),
-                    expiration: nowTs + 2592000000,
-                    creation: nowTs
-                }));
-            } catch(e) {}
-
-            // 2. Deep Ad + Home Masthead/Hero Banner Stripper (at JSON API level before rendering!)
-            var BANNER_KEYS = [
-                'adSlotRenderer', 'tvMastheadRenderer', 'mastheadRenderer',
-                'promotedSparklesWebRenderer', 'bannerPromoRenderer',
-                'statementBannerRenderer', 'primetimePromoRenderer',
-                'tvBannerRenderer', 'carouselHeaderRenderer',
-                'featuredVideoRenderer', 'spotlightRenderer',
-                'heroShelfRenderer', 'tvHeroShelfRenderer',
-                'surfaceMastheadRenderer', 'tvSurfaceMastheadRenderer'
-            ];
+            // 2. Fast, Zero-Lag Ad & Home Banner Stripper (runs ONLY on YouTube API payloads)
+            function isBannerKey(k) {
+                var l = k.toLowerCase();
+                return l.indexOf('masthead') !== -1 || l.indexOf('bannerpromo') !== -1 ||
+                       l.indexOf('tvbanner') !== -1 || l.indexOf('spotlight') !== -1 ||
+                       l.indexOf('heroshelf') !== -1 || l.indexOf('adslot') !== -1 ||
+                       l.indexOf('featuredvideo') !== -1 || l.indexOf('carouselheader') !== -1;
+            }
 
             function isBannerItem(item) {
                 if (!item || typeof item !== 'object') return false;
-                for (var i = 0; i < BANNER_KEYS.length; i++) {
-                    if (item[BANNER_KEYS[i]]) return true;
+                var ks = Object.keys(item);
+                for (var i = 0; i < ks.length; i++) {
+                    if (isBannerKey(ks[i])) return true;
                 }
                 if (item.shelfRenderer && item.shelfRenderer.content) {
                     var c = item.shelfRenderer.content;
-                    for (var j = 0; j < BANNER_KEYS.length; j++) {
-                        if (c[BANNER_KEYS[j]]) return true;
-                    }
-                    if (c.horizontalListRenderer && Array.isArray(c.horizontalListRenderer.items) && c.horizontalListRenderer.items.length === 1) {
-                        var first = c.horizontalListRenderer.items[0];
-                        if (first && (first.tvMastheadRenderer || first.adSlotRenderer || first.featuredVideoRenderer || first.carouselItemRenderer || first.tvBannerRenderer)) {
-                            return true;
-                        }
+                    var cks = Object.keys(c);
+                    for (var j = 0; j < cks.length; j++) {
+                        if (isBannerKey(cks[j])) return true;
                     }
                 }
                 return false;
             }
 
             function cleanYouTubeJson(obj, depth) {
-                if (!obj || typeof obj !== 'object' || depth > 14) return obj;
+                if (!obj || typeof obj !== 'object' || depth > 12) return obj;
                 try {
                     if (Array.isArray(obj)) {
                         for (var i = obj.length - 1; i >= 0; i--) {
@@ -434,14 +397,7 @@ class TvActivity : AppCompatActivity() {
 
                     var objKeys = Object.keys(obj);
                     for (var k = 0; k < objKeys.length; k++) {
-                        var kn = objKeys[k];
-                        var kl = kn.toLowerCase();
-                        if (kl.indexOf('masthead') !== -1 || kl.indexOf('bannerpromo') !== -1 ||
-                            kl.indexOf('tvbanner') !== -1 || kl.indexOf('spotlight') !== -1 ||
-                            kl.indexOf('heroshelf') !== -1 || kl.indexOf('adslot') !== -1 ||
-                            kl.indexOf('featuredvideo') !== -1 || kl.indexOf('carouselheader') !== -1) {
-                            delete obj[kn];
-                        }
+                        if (isBannerKey(objKeys[k])) delete obj[objKeys[k]];
                     }
 
                     if (obj.header && typeof obj.header === 'object') {
@@ -450,7 +406,7 @@ class TvActivity : AppCompatActivity() {
                         }
                     }
 
-                    var keys = ['playerResponse', 'contents', 'tvBrowseRenderer', 'content', 'tvSurfaceContentRenderer', 'sectionListRenderer', 'twoColumnBrowseResultsRenderer', 'tabs', 'tabRenderer', 'onResponseReceivedActions', 'onResponseReceivedEndpoints', 'reloadContinuationItemsCommand', 'appendContinuationItemsAction', 'continuationContents', 'sectionListContinuation', 'continuationItems', 'items', 'shelves', 'richGridRenderer'];
+                    var keys = ['playerResponse', 'contents', 'tvBrowseRenderer', 'content', 'tvSurfaceContentRenderer', 'sectionListRenderer', 'twoColumnBrowseResultsRenderer', 'tabs', 'tabRenderer', 'onResponseReceivedActions', 'onResponseReceivedEndpoints', 'reloadContinuationItemsCommand', 'appendContinuationItemsAction', 'continuationContents', 'sectionListContinuation', 'continuationItems', 'items', 'shelves'];
                     for (var m = 0; m < keys.length; m++) {
                         var prop = keys[m];
                         if (obj[prop] && typeof obj[prop] === 'object') {
@@ -461,15 +417,21 @@ class TvActivity : AppCompatActivity() {
                 return obj;
             }
 
+            function shouldClean(res) {
+                return res && typeof res === 'object' && (
+                    res.adPlacements || res.playerAds || res.adSlots || res.playerResponse ||
+                    res.contents || res.onResponseReceivedActions || res.continuationContents ||
+                    res.tvBrowseRenderer || res.header
+                );
+            }
+
             if (window.ytInitialPlayerResponse) cleanYouTubeJson(window.ytInitialPlayerResponse, 0);
             if (window.ytInitialData) cleanYouTubeJson(window.ytInitialData, 0);
 
             var origParse = JSON.parse;
             JSON.parse = function() {
                 var res = origParse.apply(this, arguments);
-                if (res && typeof res === 'object') {
-                    cleanYouTubeJson(res, 0);
-                }
+                if (shouldClean(res)) cleanYouTubeJson(res, 0);
                 return res;
             };
 
@@ -477,7 +439,7 @@ class TvActivity : AppCompatActivity() {
                 var origResJson = Response.prototype.json;
                 Response.prototype.json = function() {
                     return origResJson.apply(this, arguments).then(function(data) {
-                        if (data && typeof data === 'object') cleanYouTubeJson(data, 0);
+                        if (shouldClean(data)) cleanYouTubeJson(data, 0);
                         return data;
                     });
                 };
@@ -499,16 +461,30 @@ class TvActivity : AppCompatActivity() {
                 };
             }
 
-                        // 3. Dark Mode + White Focus Glow + Clean Text/Time Badges
+            // 3. Proper Fullscreen Fit + Lightweight White Focus Glow + Clean Text/Badges
             function injectTvCss() {
                 if (!document.head || document.getElementById('pt-tv-core-css')) return;
                 var s = document.createElement('style');
                 s.id = 'pt-tv-core-css';
                 s.textContent =
+                    'html, body, ytlr-app { ' +
+                    '  width: 100vw !important; height: 100vh !important; ' +
+                    '  max-width: 100vw !important; max-height: 100vh !important; ' +
+                    '  margin: 0 !important; padding: 0 !important; overflow: hidden !important; ' +
+                    '  background-color: #000000 !important; background-image: none !important; ' +
+                    '}' +
+                    'ytlr-browse-page, ytlr-surface-content-renderer, ytlr-search-page { ' +
+                    '  background-color: #000000 !important; background-image: none !important; ' +
+                    '}' +
+                    'ytlr-background-renderer, ytlr-entity-background-renderer, ytlr-surface-background-renderer, ' +
+                    'ytlr-browse-page > .ytlr-background, [class*="entity-background"] { ' +
+                    '  display: none !important; background: #000000 !important; ' +
+                    '}' +
+                    // Fast GPU-friendly white focus glow on tiles
                     'ytlr-tile-renderer.focused, ytlr-tile-renderer.focused ytlr-thumbnail-details { ' +
                     '  outline: 4px solid #FFFFFF !important; ' +
                     '  outline-offset: 2px !important; ' +
-                    '  box-shadow: 0 0 18px 4px rgba(255, 255, 255, 0.95), 0 0 34px 8px rgba(255, 255, 255, 0.55) !important; ' +
+                    '  box-shadow: 0 0 14px 3px rgba(255, 255, 255, 0.9) !important; ' +
                     '  border-radius: 12px !important; ' +
                     '  z-index: 999 !important; ' +
                     '}' +
@@ -518,16 +494,13 @@ class TvActivity : AppCompatActivity() {
                     'ytlr-toggle-button-renderer.focused, ytlr-pivot-tab-renderer.focused { ' +
                     '  outline: 3px solid #FFFFFF !important; ' +
                     '  outline-offset: 2px !important; ' +
-                    '  box-shadow: 0 0 12px 2px rgba(255, 255, 255, 0.75) !important; ' +
+                    '  box-shadow: 0 0 10px 2px rgba(255, 255, 255, 0.7) !important; ' +
                     '  border-radius: 10px !important; ' +
                     '  z-index: 999 !important; ' +
                     '}' +
                     'video, .html5-main-video, .html5-video-player, .html5-video-container, #movie_player, ' +
-                    'ytlr-player, ytlr-watch-page, ytlr-watch-metadata, .ytlr-watch-page, ' +
-                    'html, body, ytlr-app, ytlr-browse-page, ytlr-search-page { ' +
-                    '  outline: none !important; ' +
-                    '  box-shadow: none !important; ' +
-                    '  border-radius: 0 !important; ' +
+                    'ytlr-player, ytlr-watch-page, ytlr-watch-metadata, .ytlr-watch-page { ' +
+                    '  outline: none !important; box-shadow: none !important; border-radius: 0 !important; ' +
                     '}' +
                     '.ad-showing .ytp-ad-overlay-container, .ytp-ad-module, ' +
                     'ytlr-ad-slot-renderer, ytlr-tv-masthead-renderer, ytlr-masthead-renderer, ' +
@@ -536,7 +509,7 @@ class TvActivity : AppCompatActivity() {
                     'ytlr-device-deprecation-dialog, ytlr-upgrade-dialog, [class*="deprecation"], [class*="device-upgrade"] { ' +
                     '  display: none !important; height: 0 !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; pointer-events: none !important; ' +
                     '}' +
-                    // Remove background behind text & video duration badges (34:51)
+                    // Clean text & time badges (no black boxes, no Settings menu interference)
                     'ytlr-watch-metadata yt-formatted-string, ytlr-watch-metadata span, ' +
                     'ytlr-player-overlay yt-formatted-string, ytlr-player-overlay span, ' +
                     'ytlr-tile-metadata-renderer yt-formatted-string, ytlr-tile-metadata-renderer span, ' +
@@ -546,39 +519,23 @@ class TvActivity : AppCompatActivity() {
                     'ytlr-metadata-line-renderer, ytlr-metadata-line-renderer *, ' +
                     'ytlr-thumbnail-overlay-time-status-renderer, ytlr-thumbnail-overlay-time-status-renderer *, ' +
                     'ytlr-time-status-renderer, ytlr-time-status-renderer *, [class*="time-status"] { ' +
-                    '  background: transparent !important; ' +
-                    '  background-color: transparent !important; ' +
-                    '  box-shadow: none !important; ' +
+                    '  background: transparent !important; background-color: transparent !important; box-shadow: none !important; ' +
                     '}' +
-                    // Remove unwanted glow behind small play icon (▷) in metadata
                     'ytlr-metadata-line-renderer svg, ytlr-line-renderer svg, ytlr-tile-metadata-renderer yt-icon, ytlr-tile-metadata-renderer svg { ' +
-                    '  filter: none !important; ' +
-                    '  box-shadow: none !important; ' +
-                    '  background: transparent !important; ' +
-                    '}' +
-                    // Pure black background in Dark Mode (hide big backdrop image)
-                    'html, body, ytlr-app, ytlr-browse-page, ytlr-surface-content-renderer, ytlr-search-page { ' +
-                    '  background-color: #000000 !important; ' +
-                    '  background-image: none !important; ' +
-                    '}' +
-                    'ytlr-background-renderer, ytlr-entity-background-renderer, ytlr-surface-background-renderer, ' +
-                    'ytlr-browse-page > .ytlr-background, [class*="entity-background"] { ' +
-                    '  display: none !important; ' +
-                    '  background: #000000 !important; ' +
+                    '  filter: none !important; box-shadow: none !important; background: transparent !important; ' +
                     '}';
                 document.head.appendChild(s);
             }
             injectTvCss();
 
-            // 4. Lightweight Ad-Skipper + Deprecation Toast Guard
+            // 4. Lightweight Ad-Skipper
             var wasAd = false;
             setInterval(function() {
-                injectTvCss();
+                if (!document.getElementById('pt-tv-core-css')) injectTvCss();
                 var p = document.querySelector('#movie_player, .html5-video-player');
                 var isAd = (p && (p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting'))) ||
                            !!document.querySelector('.ytp-ad-player-overlay, ytlr-ad-overlay');
                 var v = document.querySelector('video');
-                if (v && v.preload !== 'auto') { try { v.preload = 'auto'; } catch(e) {} }
                 if (isAd) {
                     wasAd = true;
                     var skip = document.querySelector('.ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-skip-ad-button, ytlr-skip-button, button[class*="skip"]');
@@ -587,21 +544,67 @@ class TvActivity : AppCompatActivity() {
                         v.muted = true;
                         try { v.currentTime = v.duration; v.playbackRate = 16.0; } catch(e) {}
                     }
-                } else if (v) {
-                    if (wasAd) {
-                        wasAd = false;
-                        try {
-                            v.playbackRate = 1.0;
-                            v.muted = false;
-                            if (v.paused && !v.ended) v.play().catch(function(){});
-                        } catch(e) {}
-                    } else if (v.playbackRate !== 1.0) {
-                        try { v.playbackRate = 1.0; } catch(e) {}
-                    }
+                } else if (v && wasAd) {
+                    wasAd = false;
+                    try {
+                        v.playbackRate = 1.0;
+                        v.muted = false;
+                        if (v.paused && !v.ended) v.play().catch(function(){});
+                    } catch(e) {}
                 }
-            }, 900);
+            }, 1000);
         })();
         """.trimIndent()
+    }
+
+    private fun applyThemeMode() {
+        val enable = if (isLightMode) "true" else "false"
+        val js = """
+            (function(){
+                var id = 'pt-tv-light-css';
+                var existing = document.getElementById(id);
+                if ($enable) {
+                    if (!existing && document.head) {
+                        var s = document.createElement('style');
+                        s.id = id;
+                        s.textContent =
+                            'html, body, ytlr-app, ytlr-browse-page, ytlr-surface-content-renderer, ytlr-search-page, ytlr-guide-renderer, ytlr-pivot-bar-renderer { ' +
+                            '  background-color: #FFFFFF !important; background: #FFFFFF !important; color: #0F0F0F !important; ' +
+                            '}' +
+                            'ytlr-browse-page yt-formatted-string, ytlr-browse-page span, ' +
+                            'ytlr-search-page yt-formatted-string, ytlr-search-page span, ' +
+                            'ytlr-guide-renderer yt-formatted-string, ytlr-guide-renderer span, ' +
+                            'ytlr-shelf-renderer .ytlr-shelf-header-renderer yt-formatted-string { ' +
+                            '  color: #0F0F0F !important; text-shadow: none !important; ' +
+                            '}' +
+                            'ytlr-browse-page ytlr-metadata-line-renderer, ytlr-browse-page ytlr-metadata-line-renderer *, ' +
+                            'ytlr-search-page ytlr-metadata-line-renderer, ytlr-search-page ytlr-metadata-line-renderer * { ' +
+                            '  color: #606060 !important; ' +
+                            '}' +
+                            'ytlr-guide-renderer svg, ytlr-guide-renderer yt-icon, ytlr-browse-page yt-icon { ' +
+                            '  color: #0F0F0F !important; fill: #0F0F0F !important; ' +
+                            '}' +
+                            'ytlr-thumbnail-overlay-time-status-renderer, ytlr-thumbnail-overlay-time-status-renderer *, ' +
+                            'ytlr-time-status-renderer, ytlr-time-status-renderer * { ' +
+                            '  color: #FFFFFF !important; background: transparent !important; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95) !important; ' +
+                            '}' +
+                            'ytlr-watch-page, ytlr-player, ytlr-player-overlay { background-color: transparent !important; }' +
+                            'ytlr-watch-page yt-formatted-string, ytlr-watch-page span, ytlr-player-overlay yt-formatted-string, ytlr-player-overlay span { ' +
+                            '  color: #FFFFFF !important; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9) !important; ' +
+                            '}' +
+                            '.ytp-play-progress, .ytlr-progress-bar__played, [class*="progress-bar-played"] { background-color: #FF0000 !important; }' +
+                            'ytlr-tile-renderer.focused, ytlr-tile-renderer.focused ytlr-thumbnail-details { ' +
+                            '  outline: 4px solid #FFFFFF !important; ' +
+                            '  box-shadow: 0 0 14px 3px rgba(255, 255, 255, 0.95), 0 0 22px 6px rgba(0, 0, 0, 0.35) !important; ' +
+                            '}';
+                        document.head.appendChild(s);
+                    }
+                } else {
+                    if (existing) existing.remove();
+                }
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(js, null)
     }
 
     private fun checkAndInstallPlayTvUpdate() {
@@ -681,70 +684,4 @@ class TvActivity : AppCompatActivity() {
             }
         }.start()
     }
-
-    private fun applyThemeMode() {
-        val enable = if (isLightMode) "true" else "false"
-        val js = """
-            (function(){
-                var id = 'pt-tv-light-css';
-                var existing = document.getElementById(id);
-                if ($enable) {
-                    if (!existing && document.head) {
-                        var s = document.createElement('style');
-                        s.id = id;
-                        s.textContent =
-                            // Proper YouTube Light Mode for Browse / Home / Search / Sidebar ONLY
-                            'html, body, ytlr-app, ytlr-browse-page, ytlr-surface-content-renderer, ytlr-search-page, ytlr-guide-renderer, ytlr-pivot-bar-renderer { ' +
-                            '  background-color: #FFFFFF !important; ' +
-                            '  background: #FFFFFF !important; ' +
-                            '  color: #0F0F0F !important; ' +
-                            '}' +
-                            'ytlr-browse-page yt-formatted-string, ytlr-browse-page span, ' +
-                            'ytlr-search-page yt-formatted-string, ytlr-search-page span, ' +
-                            'ytlr-guide-renderer yt-formatted-string, ytlr-guide-renderer span, ' +
-                            'ytlr-shelf-renderer .ytlr-shelf-header-renderer yt-formatted-string { ' +
-                            '  color: #0F0F0F !important; ' +
-                            '  text-shadow: none !important; ' +
-                            '}' +
-                            'ytlr-browse-page ytlr-metadata-line-renderer, ytlr-browse-page ytlr-metadata-line-renderer *, ' +
-                            'ytlr-search-page ytlr-metadata-line-renderer, ytlr-search-page ytlr-metadata-line-renderer * { ' +
-                            '  color: #606060 !important; ' +
-                            '}' +
-                            'ytlr-guide-renderer svg, ytlr-guide-renderer yt-icon, ytlr-browse-page yt-icon { ' +
-                            '  color: #0F0F0F !important; fill: #0F0F0F !important; ' +
-                            '}' +
-                            // Keep duration text (34:51) white & readable over thumbnails without box
-                            'ytlr-thumbnail-overlay-time-status-renderer, ytlr-thumbnail-overlay-time-status-renderer *, ' +
-                            'ytlr-time-status-renderer, ytlr-time-status-renderer * { ' +
-                            '  color: #FFFFFF !important; ' +
-                            '  background: transparent !important; ' +
-                            '  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95) !important; ' +
-                            '}' +
-                            // Keep Video Player & Red Progress Bar 100% Native YouTube
-                            'ytlr-watch-page, ytlr-player, ytlr-player-overlay { ' +
-                            '  background-color: transparent !important; ' +
-                            '}' +
-                            'ytlr-watch-page yt-formatted-string, ytlr-watch-page span, ' +
-                            'ytlr-player-overlay yt-formatted-string, ytlr-player-overlay span { ' +
-                            '  color: #FFFFFF !important; ' +
-                            '  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9) !important; ' +
-                            '}' +
-                            '.ytp-play-progress, .ytlr-progress-bar__played, [class*="progress-bar-played"] { ' +
-                            '  background-color: #FF0000 !important; ' +
-                            '}' +
-                            // Keep Focused Video Tile Border WHITE with strong glow in Light Mode too
-                            'ytlr-tile-renderer.focused, ytlr-tile-renderer.focused ytlr-thumbnail-details { ' +
-                            '  outline: 4px solid #FFFFFF !important; ' +
-                            '  box-shadow: 0 0 18px 4px rgba(255, 255, 255, 0.95), 0 0 28px 8px rgba(0, 0, 0, 0.45) !important; ' +
-                            '}';
-                        document.head.appendChild(s);
-                    }
-                } else {
-                    if (existing) existing.remove();
-                }
-            })();
-        """.trimIndent()
-        webView.evaluateJavascript(js, null)
-    }
-
 }
