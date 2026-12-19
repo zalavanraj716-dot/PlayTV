@@ -499,20 +499,26 @@ class TvActivity : AppCompatActivity() {
                 };
             }
 
-            // 3. Dark Mode + Cyan Focus Border + Hide Banner/Deprecation CSS
+                        // 3. Dark Mode + White Focus Glow + Clean Text/Time Badges
             function injectTvCss() {
                 if (!document.head || document.getElementById('pt-tv-core-css')) return;
                 var s = document.createElement('style');
                 s.id = 'pt-tv-core-css';
                 s.textContent =
-                    'ytlr-tile-renderer.focused, ytlr-tile-renderer.focused ytlr-thumbnail-details, ' +
+                    'ytlr-tile-renderer.focused, ytlr-tile-renderer.focused ytlr-thumbnail-details { ' +
+                    '  outline: 4px solid #FFFFFF !important; ' +
+                    '  outline-offset: 2px !important; ' +
+                    '  box-shadow: 0 0 18px 4px rgba(255, 255, 255, 0.95), 0 0 34px 8px rgba(255, 255, 255, 0.55) !important; ' +
+                    '  border-radius: 12px !important; ' +
+                    '  z-index: 999 !important; ' +
+                    '}' +
                     'ytlr-button.focused, ytlr-button-renderer.focused, ' +
                     'ytlr-guide-entry-renderer.focused, ytlr-compact-link-renderer.focused, ' +
                     'ytlr-chip-cloud-chip-renderer.focused, ytlr-keyboard-key.focused, ' +
                     'ytlr-toggle-button-renderer.focused, ytlr-pivot-tab-renderer.focused { ' +
-                    '  outline: 4px solid #00E5FF !important; ' +
+                    '  outline: 3px solid #FFFFFF !important; ' +
                     '  outline-offset: 2px !important; ' +
-                    '  box-shadow: none !important; ' +
+                    '  box-shadow: 0 0 12px 2px rgba(255, 255, 255, 0.75) !important; ' +
                     '  border-radius: 10px !important; ' +
                     '  z-index: 999 !important; ' +
                     '}' +
@@ -530,31 +536,27 @@ class TvActivity : AppCompatActivity() {
                     'ytlr-device-deprecation-dialog, ytlr-upgrade-dialog, [class*="deprecation"], [class*="device-upgrade"] { ' +
                     '  display: none !important; height: 0 !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; pointer-events: none !important; ' +
                     '}' +
-                    // 1. Remove black highlight box behind text (Watch player + Home tiles, excluding Settings/Buttons)
+                    // Remove background behind text & video duration badges (34:51)
                     'ytlr-watch-metadata yt-formatted-string, ytlr-watch-metadata span, ' +
                     'ytlr-player-overlay yt-formatted-string, ytlr-player-overlay span, ' +
                     'ytlr-tile-metadata-renderer yt-formatted-string, ytlr-tile-metadata-renderer span, ' +
                     'ytlr-tile-renderer yt-formatted-string, ytlr-tile-renderer .ytlr-tile-metadata-renderer, ' +
                     'ytlr-shelf-renderer .ytlr-shelf-header-renderer yt-formatted-string, ' +
-                    'ytlr-video-title, ytlr-line-renderer, ytlr-line-renderer *, ytlr-line-renderer *::before, ytlr-line-renderer *::after, ' +
-                    'ytlr-metadata-line-renderer, ytlr-metadata-line-renderer *, ytlr-metadata-line-renderer *::before, ytlr-metadata-line-renderer *::after, ' +
-                    'ytlr-watch-metadata *, ytlr-watch-metadata *::before, ytlr-watch-metadata *::after, ' +
-                    'ytlr-tile-metadata-renderer *, ytlr-tile-metadata-renderer *::before, ytlr-tile-metadata-renderer *::after, ' +
-                    'ytlr-tooltip, ytlr-tooltip *, ytlr-tooltip-renderer, ytlr-tooltip-renderer *, ' +
-                    'ytlr-transport-controls-renderer [class*="label"], ytlr-transport-controls-renderer [class*="tooltip"], ' +
-                    'ytlr-transport-controls-renderer yt-formatted-string, ytlr-player-controls-overlay [class*="label"], ' +
-                    'ytlr-player-controls-overlay [class*="tooltip"], [class*="tooltip-text"], [class*="button-label"], ' +
-                    'ytlr-watch-page yt-formatted-string, ytlr-watch-page yt-formatted-string *, ' +
-                    'ytlr-player yt-formatted-string, ytlr-player yt-formatted-string *, ' +
-                    'ytlr-button yt-formatted-string, ytlr-button yt-formatted-string *, ' +
-                    'ytlr-toggle-button-renderer yt-formatted-string, ytlr-toggle-button-renderer yt-formatted-string *, ' +
-                    'ytlr-player-overlay [class*="text"], ytlr-watch-page [class*="label"], ytlr-watch-page [class*="tooltip"], ' +
-                    'yt-formatted-string::before, yt-formatted-string::after { ' +
+                    'ytlr-video-title, ytlr-line-renderer, ytlr-line-renderer *, ' +
+                    'ytlr-metadata-line-renderer, ytlr-metadata-line-renderer *, ' +
+                    'ytlr-thumbnail-overlay-time-status-renderer, ytlr-thumbnail-overlay-time-status-renderer *, ' +
+                    'ytlr-time-status-renderer, ytlr-time-status-renderer *, [class*="time-status"] { ' +
                     '  background: transparent !important; ' +
                     '  background-color: transparent !important; ' +
-                    '  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.85) !important; ' +
+                    '  box-shadow: none !important; ' +
                     '}' +
-                    // 2. Make Home/Browse page background pure black (hide big backdrop image)
+                    // Remove unwanted glow behind small play icon (▷) in metadata
+                    'ytlr-metadata-line-renderer svg, ytlr-line-renderer svg, ytlr-tile-metadata-renderer yt-icon, ytlr-tile-metadata-renderer svg { ' +
+                    '  filter: none !important; ' +
+                    '  box-shadow: none !important; ' +
+                    '  background: transparent !important; ' +
+                    '}' +
+                    // Pure black background in Dark Mode (hide big backdrop image)
                     'html, body, ytlr-app, ytlr-browse-page, ytlr-surface-content-renderer, ytlr-search-page { ' +
                     '  background-color: #000000 !important; ' +
                     '  background-image: none !important; ' +
@@ -691,16 +693,49 @@ class TvActivity : AppCompatActivity() {
                         var s = document.createElement('style');
                         s.id = id;
                         s.textContent =
-                            'html { filter: invert(1) hue-rotate(180deg) !important; background-color: #FFFFFF !important; }' +
-                            'video, img, canvas, picture, .html5-main-video, [style*="background-image"] { filter: invert(1) hue-rotate(180deg) !important; }' +
-                            'ytlr-tile-renderer.focused, ytlr-button.focused, ytlr-button-renderer.focused { outline: 4px solid #0066FF !important; }' +
+                            // Proper YouTube Light Mode for Browse / Home / Search / Sidebar ONLY
+                            'html, body, ytlr-app, ytlr-browse-page, ytlr-surface-content-renderer, ytlr-search-page, ytlr-guide-renderer, ytlr-pivot-bar-renderer { ' +
+                            '  background-color: #FFFFFF !important; ' +
+                            '  background: #FFFFFF !important; ' +
+                            '  color: #0F0F0F !important; ' +
+                            '}' +
+                            'ytlr-browse-page yt-formatted-string, ytlr-browse-page span, ' +
+                            'ytlr-search-page yt-formatted-string, ytlr-search-page span, ' +
+                            'ytlr-guide-renderer yt-formatted-string, ytlr-guide-renderer span, ' +
+                            'ytlr-shelf-renderer .ytlr-shelf-header-renderer yt-formatted-string { ' +
+                            '  color: #0F0F0F !important; ' +
+                            '  text-shadow: none !important; ' +
+                            '}' +
+                            'ytlr-browse-page ytlr-metadata-line-renderer, ytlr-browse-page ytlr-metadata-line-renderer *, ' +
+                            'ytlr-search-page ytlr-metadata-line-renderer, ytlr-search-page ytlr-metadata-line-renderer * { ' +
+                            '  color: #606060 !important; ' +
+                            '}' +
+                            'ytlr-guide-renderer svg, ytlr-guide-renderer yt-icon, ytlr-browse-page yt-icon { ' +
+                            '  color: #0F0F0F !important; fill: #0F0F0F !important; ' +
+                            '}' +
+                            // Keep duration text (34:51) white & readable over thumbnails without box
+                            'ytlr-thumbnail-overlay-time-status-renderer, ytlr-thumbnail-overlay-time-status-renderer *, ' +
+                            'ytlr-time-status-renderer, ytlr-time-status-renderer * { ' +
+                            '  color: #FFFFFF !important; ' +
+                            '  background: transparent !important; ' +
+                            '  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95) !important; ' +
+                            '}' +
+                            // Keep Video Player & Red Progress Bar 100% Native YouTube
+                            'ytlr-watch-page, ytlr-player, ytlr-player-overlay { ' +
+                            '  background-color: transparent !important; ' +
+                            '}' +
                             'ytlr-watch-page yt-formatted-string, ytlr-watch-page span, ' +
-                            'ytlr-player-overlay yt-formatted-string, ytlr-player-overlay span, ' +
-                            'ytlr-watch-metadata yt-formatted-string, ytlr-watch-metadata span, ' +
-                            'ytlr-watch-page ytlr-tile-metadata-renderer yt-formatted-string, ' +
-                            'ytlr-watch-page ytlr-tile-metadata-renderer span { ' +
-                            '  color: #000000 !important; ' +
-                            '  text-shadow: 0 2px 5px rgba(255, 255, 255, 0.95) !important; ' +
+                            'ytlr-player-overlay yt-formatted-string, ytlr-player-overlay span { ' +
+                            '  color: #FFFFFF !important; ' +
+                            '  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9) !important; ' +
+                            '}' +
+                            '.ytp-play-progress, .ytlr-progress-bar__played, [class*="progress-bar-played"] { ' +
+                            '  background-color: #FF0000 !important; ' +
+                            '}' +
+                            // Keep Focused Video Tile Border WHITE with strong glow in Light Mode too
+                            'ytlr-tile-renderer.focused, ytlr-tile-renderer.focused ytlr-thumbnail-details { ' +
+                            '  outline: 4px solid #FFFFFF !important; ' +
+                            '  box-shadow: 0 0 18px 4px rgba(255, 255, 255, 0.95), 0 0 28px 8px rgba(0, 0, 0, 0.45) !important; ' +
                             '}';
                         document.head.appendChild(s);
                     }
