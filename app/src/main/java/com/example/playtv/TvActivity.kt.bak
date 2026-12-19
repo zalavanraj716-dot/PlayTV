@@ -37,6 +37,7 @@ class TvActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        window.decorView.post { setupPlayTvUpdateButton() } // PLAYTV_UPDATE_BTN_FIX
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemBars()
 
@@ -487,5 +488,96 @@ class TvActivity : AppCompatActivity() {
             }, 900);
         })();
         """.trimIndent()
+    }
+
+    private fun setupPlayTvUpdateButton() {
+        val root = window.decorView.findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
+        val btn = android.widget.TextView(this).apply {
+            text = "↻ Update"
+            textSize = 11f
+            setTextColor(android.graphics.Color.WHITE)
+            setPadding(18, 8, 18, 8)
+            isFocusable = true
+            isFocusableInTouchMode = true
+            isClickable = true
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.parseColor("#88000000"))
+                cornerRadius = 14f
+                setStroke(2, android.graphics.Color.parseColor("#66FFFFFF"))
+            }
+            setOnFocusChangeListener { v, hasFocus ->
+                (v.background as? android.graphics.drawable.GradientDrawable)?.apply {
+                    setColor(android.graphics.Color.parseColor(if (hasFocus) "#CCFF0000" else "#88000000"))
+                    setStroke(2, android.graphics.Color.WHITE)
+                }
+            }
+            setOnClickListener { checkAndInstallPlayTvUpdate() }
+        }
+        val lp = android.widget.FrameLayout.LayoutParams(
+            android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+            android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+            android.view.Gravity.TOP or android.view.Gravity.END
+        ).apply {
+            setMargins(0, 8, 8, 0)
+        }
+        root.addView(btn, lp)
+    }
+
+    private fun checkAndInstallPlayTvUpdate() {
+        android.widget.Toast.makeText(this, "અપડેટ ચેક થાય છે...", android.widget.Toast.LENGTH_SHORT).show()
+        Thread {
+            try {
+                val url = java.net.URL("https://api.github.com/repos/zalavanraj716-dot/PlayTV/releases/latest")
+                val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    setRequestProperty("Accept", "application/vnd.github.v3+json")
+                    connectTimeout = 10000
+                    readTimeout = 10000
+                }
+                if (conn.responseCode != 200) {
+                    runOnUiThread {
+                        android.widget.Toast.makeText(this, "GitHub પર કોઈ નવું Release મળ્યું નથી.", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                    return@Thread
+                }
+                val json = org.json.JSONObject(conn.inputStream.bufferedReader().readText())
+                val assets = json.optJSONArray("assets")
+                var apkUrl: String? = null
+                if (assets != null) {
+                    for (i in 0 until assets.length()) {
+                        val a = assets.getJSONObject(i)
+                        if (a.optString("name").endsWith(".apk")) {
+                            apkUrl = a.optString("browser_download_url")
+                            break
+                        }
+                    }
+                }
+                if (apkUrl == null) {
+                    runOnUiThread {
+                        android.widget.Toast.makeText(this, "Release માં APK ફાઇલ નથી.", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                    return@Thread
+                }
+                runOnUiThread {
+                    android.widget.Toast.makeText(this, "નવું અપડેટ ડાઉનલોડ થાય છે...", android.widget.Toast.LENGTH_SHORT).show()
+                }
+                val outFile = java.io.File(externalCacheDir ?: cacheDir, "PlayTV_update.apk")
+                java.net.URL(apkUrl).openStream().use { input ->
+                    outFile.outputStream().use { output -> input.copyTo(output) }
+                }
+                runOnUiThread {
+                    val uri = androidx.core.content.FileProvider.getUriForFile(this, "${packageName}.provider", outFile)
+                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "application/vnd.android.package-archive")
+                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(intent)
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    android.widget.Toast.makeText(this, "અપડેટ એરર: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
     }
 }
