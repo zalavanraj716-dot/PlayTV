@@ -129,6 +129,35 @@ class TvActivity : AppCompatActivity() {
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
+                // PLAYTV_NO_DEPRECATION_FIX
+                view?.evaluateJavascript("""
+                    (function(){
+                      try {
+                        if (!document.getElementById('playtv-no-warn-css')) {
+                          var st = document.createElement('style');
+                          st.id = 'playtv-no-warn-css';
+                          st.innerHTML = 'ytlr-device-deprecation-dialog, ytlr-upgrade-dialog, [class*="deprecation"], [class*="device-upgrade"] { display: none !important; visibility: hidden !important; pointer-events: none !important; }';
+                          (document.head || document.documentElement).appendChild(st);
+                        }
+                        var hideWarn = function() {
+                          var els = document.querySelectorAll('ytlr-toast-manager, ytlr-popup-container, div, span');
+                          for (var i = 0; i < els.length; i++) {
+                            var t = els[i].innerText || '';
+                            if (t.indexOf('device-upgrade') !== -1 || t.indexOf('no longer fully supports') !== -1 || t.indexOf('સંપૂર્ણપણે YouTubeને સપોર્ટ') !== -1 || t.indexOf('સંપૂર્ણ રીતે સપોર્ટેડ નથી') !== -1) {
+                              var box = els[i].closest('ytlr-dialog-layout, ytlr-overlay-renderer, ytlr-toast-renderer, ytlr-notification-action-renderer');
+                              if (box) box.style.display = 'none';
+                            }
+                          }
+                        };
+                        hideWarn();
+                        if (!window.__playtvWarnObs) {
+                          window.__playtvWarnObs = new MutationObserver(hideWarn);
+                          window.__playtvWarnObs.observe(document.documentElement, { childList: true, subtree: true });
+                        }
+                      } catch(e) {}
+                    })();
+                """.trimIndent(), null)
+
                     super.onPageFinished(view, url)
                     view?.evaluateJavascript(buildTvCoreJs(), null)
                     view?.requestFocus()
