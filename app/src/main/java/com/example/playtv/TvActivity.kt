@@ -44,6 +44,7 @@ import java.util.Locale
 class TvActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+    private var isLightMode = false
 
     @Volatile
     private var isUpdating = false
@@ -211,10 +212,12 @@ class TvActivity : AppCompatActivity() {
             return true
         }
 
-        // PLAYTV_SHORTS_KEY: Remote '1' opens YouTube Shorts directly
+        // PLAYTV_THEME_TOGGLE_KEY: Remote '1' toggles Light Mode / Dark Mode
         if (event.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_1) {
-            Toast.makeText(this, "Shorts ખુલે છે...", Toast.LENGTH_SHORT).show()
-            webView.loadUrl("https://www.youtube.com/tv#/shorts")
+            isLightMode = !isLightMode
+            applyThemeMode()
+            val msg = if (isLightMode) "લાઈટ મોડ ચાલુ" else "ડાર્ક મોડ ચાલુ"
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
             return true
         }
 
@@ -663,4 +666,29 @@ class TvActivity : AppCompatActivity() {
             }
         }.start()
     }
+
+    private fun applyThemeMode() {
+        val enable = if (isLightMode) "true" else "false"
+        val js = """
+            (function(){
+                var id = 'pt-tv-light-css';
+                var existing = document.getElementById(id);
+                if ($enable) {
+                    if (!existing && document.head) {
+                        var s = document.createElement('style');
+                        s.id = id;
+                        s.textContent =
+                            'html { filter: invert(1) hue-rotate(180deg) !important; background-color: #FFFFFF !important; }' +
+                            'video, img, canvas, picture, .html5-main-video, [style*="background-image"] { filter: invert(1) hue-rotate(180deg) !important; }' +
+                            'ytlr-tile-renderer.focused, ytlr-button.focused, ytlr-button-renderer.focused { outline: 4px solid #0066FF !important; }';
+                        document.head.appendChild(s);
+                    }
+                } else {
+                    if (existing) existing.remove();
+                }
+            })();
+        """.trimIndent()
+        webView.evaluateJavascript(js, null)
+    }
+
 }
