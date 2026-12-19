@@ -304,8 +304,12 @@ class TvActivity : AppCompatActivity() {
             (function(){
                 var target = document.activeElement || document.body || document;
                 var opts = { key: '$key', code: '$key', keyCode: $keyCode, which: $keyCode, bubbles: true, cancelable: true };
-                target.dispatchEvent(new KeyboardEvent('keydown', opts));
-                target.dispatchEvent(new KeyboardEvent('keyup', opts));
+                ['keydown', 'keyup'].forEach(function(type) {
+                    var ev = new KeyboardEvent(type, opts);
+                    try { Object.defineProperty(ev, 'keyCode', { get: function() { return $keyCode; } }); } catch(e) {}
+                    try { Object.defineProperty(ev, 'which', { get: function() { return $keyCode; } }); } catch(e) {}
+                    target.dispatchEvent(ev);
+                });
             })();
         """.trimIndent()
         webView.evaluateJavascript(js, null)
@@ -356,6 +360,14 @@ class TvActivity : AppCompatActivity() {
             // 1. Block AV1 software decoding only (keeps 144p to 1080p H.264/VP9 smooth in hardware)
             try {
                 localStorage.removeItem('yt-player-bandwidth');
+                if (window.MediaSource && MediaSource.isTypeSupported) {
+                    var origMs = MediaSource.isTypeSupported.bind(MediaSource);
+                    MediaSource.isTypeSupported = function(t) {
+                        var s = String(t || '').toLowerCase();
+                        if (s.indexOf('av01') !== -1 || s.indexOf('av1') !== -1) return false;
+                        return origMs(t);
+                    };
+                }
                 if (navigator.mediaCapabilities && navigator.mediaCapabilities.decodingInfo) {
                     var origDecode = navigator.mediaCapabilities.decodingInfo.bind(navigator.mediaCapabilities);
                     navigator.mediaCapabilities.decodingInfo = function(cfg) {
@@ -421,7 +433,7 @@ class TvActivity : AppCompatActivity() {
                     }
 
                     if (obj.header && typeof obj.header === 'object') {
-                        if (isBannerItem(obj.header) || obj.header.tvSurfaceHeaderRenderer || obj.header.carouselHeaderRenderer) {
+                        if (isBannerItem(obj.header) || obj.header.carouselHeaderRenderer) {
                             delete obj.header;
                         }
                     }
@@ -440,7 +452,7 @@ class TvActivity : AppCompatActivity() {
             function shouldClean(res) {
                 return res && typeof res === 'object' && (
                     res.adPlacements || res.playerAds || res.adSlots || res.playerResponse ||
-                    res.contents || res.onResponseReceivedActions || res.continuationContents ||
+                    res.contents || res.onResponseReceivedActions || res.onResponseReceivedEndpoints || res.continuationContents ||
                     res.tvBrowseRenderer || res.header
                 );
             }
@@ -465,32 +477,14 @@ class TvActivity : AppCompatActivity() {
                 };
             }
 
-            if (window.XMLHttpRequest) {
-                var origOpen = XMLHttpRequest.prototype.open;
-                XMLHttpRequest.prototype.open = function(method, url) {
-                    this.__ptUrl = String(url || '');
-                    return origOpen.apply(this, arguments);
-                };
-                var origSend = XMLHttpRequest.prototype.send;
-                XMLHttpRequest.prototype.send = function() {
-                    if (this.__ptUrl && (this.__ptUrl.indexOf('/player/ad_break') !== -1 || this.__ptUrl.indexOf('/get_midroll_info') !== -1)) {
-                        try { this.abort(); } catch(e) {}
-                        return;
-                    }
-                    return origSend.apply(this, arguments);
-                };
-            }
-
             // 3. Proper Fullscreen Fit + Lightweight White Focus Glow + Clean Text/Badges
             function injectTvCss() {
                 var host = document.head || document.documentElement; if (!host || document.getElementById('pt-tv-core-css')) return;
                 var s = document.createElement('style');
                 s.id = 'pt-tv-core-css';
                 s.textContent =
-                    'html, body, ytlr-app { ' +
-                    '  width: 100vw !important; height: 100vh !important; ' +
-                    '  max-width: 100vw !important; max-height: 100vh !important; ' +
-                    '  margin: 0 !important; padding: 0 !important; overflow: hidden !important; ' +
+                    'html, body { width: 100vw !important; height: 100vh !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; background-color: #000000 !important; }' +
+                    'ytlr-app { width: 100vw !important; height: 100vh !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; ' +
                     '  background-color: #000000 !important; background-image: none !important; ' +
                     '}' +
                     'ytlr-browse-page, ytlr-surface-content-renderer, ytlr-search-page { ' +
@@ -501,12 +495,12 @@ class TvActivity : AppCompatActivity() {
                     '  display: none !important; background: #000000 !important; ' +
                     '}' +
                     // Fast GPU-friendly white focus glow on tiles
-                    'ytlr-tile-renderer.focused, ytlr-tile-renderer.focused ytlr-thumbnail-details { ' +
+                    'ytlr-tile-renderer.focused { outline: none !important; box-shadow: none !important; z-index: 999 !important; }' +
+                    'ytlr-tile-renderer.focused ytlr-thumbnail-details { ' +
                     '  outline: 4px solid #FFFFFF !important; ' +
                     '  outline-offset: 2px !important; ' +
                     '  box-shadow: 0 0 14px 3px rgba(255, 255, 255, 0.9) !important; ' +
                     '  border-radius: 12px !important; ' +
-                    '  z-index: 999 !important; ' +
                     '}' +
                     'ytlr-button.focused, ytlr-button-renderer.focused, ' +
                     'ytlr-guide-entry-renderer.focused, ytlr-compact-link-renderer.focused, ' +
@@ -548,6 +542,7 @@ class TvActivity : AppCompatActivity() {
                     'yt-formatted-string::before, yt-formatted-string::after { ' +
                     '  background: transparent !important; background-color: transparent !important; box-shadow: none !important; ' +
                     '}' +
+                    'ytlr-badge-supported-renderer [class*="live"], ytlr-badge-supported-renderer [class*="LIVE"] { background-color: #CC0000 !important; color: #FFFFFF !important; }' +
                     'ytlr-metadata-line-renderer svg, ytlr-line-renderer svg, ytlr-tile-metadata-renderer yt-icon, ytlr-tile-metadata-renderer svg { ' +
                     '  filter: none !important; box-shadow: none !important; background: transparent !important; ' +
                     '}';
@@ -571,13 +566,17 @@ class TvActivity : AppCompatActivity() {
                         v.muted = true;
                         try { v.currentTime = v.duration; v.playbackRate = 16.0; } catch(e) {}
                     }
-                } else if (v && wasAd) {
-                    wasAd = false;
-                    try {
-                        v.playbackRate = 1.0;
-                        v.muted = false;
-                        if (v.paused && !v.ended) v.play().catch(function(){});
-                    } catch(e) {}
+                } else if (v) {
+                    if (wasAd) {
+                        wasAd = false;
+                        try {
+                            v.playbackRate = 1.0;
+                            v.muted = false;
+                            if (v.paused && !v.ended) v.play().catch(function(){});
+                        } catch(e) {}
+                    } else if (v.playbackRate > 2.0) {
+                        try { v.playbackRate = 1.0; } catch(e) {}
+                    }
                 }
             }, 1000);
         })();
@@ -599,17 +598,18 @@ class TvActivity : AppCompatActivity() {
                         var s = document.createElement('style');
                         s.id = id;
                         s.textContent =
-                            // 1. Light Mode ONLY on Browse / Search / Sidebar (NOT watch-page shelves!)
+                            // 1. Light Mode on Browse, Search, Sidebar & Settings Page
                             'html, body, ytlr-app, ytlr-browse-page, ytlr-tv-browse-renderer, ' +
                             'ytlr-surface-content-renderer, ytlr-tv-surface-content-renderer, ' +
                             'ytlr-browse-page ytlr-section-list-renderer, ytlr-browse-page ytlr-shelf-renderer, ' +
-                            'ytlr-search-page, ytlr-search-page ytlr-shelf-renderer, ' +
+                            'ytlr-search-page, ytlr-search-page ytlr-shelf-renderer, ytlr-settings-page, ' +
                             'ytlr-guide-renderer, ytlr-guide-section-renderer, ytlr-pivot-bar-renderer { ' +
                             '  background-color: #FFFFFF !important; background-image: none !important; color: #0F0F0F !important; ' +
                             '}' +
-                            // 2. Readable dark text on Browse/Search/Sidebar
+                            // 2. Dark readable text on Browse/Search/Sidebar/Settings
                             'ytlr-browse-page yt-formatted-string, ytlr-browse-page span, ' +
                             'ytlr-search-page yt-formatted-string, ytlr-search-page span, ' +
+                            'ytlr-settings-page yt-formatted-string, ytlr-settings-page span, ' +
                             'ytlr-guide-renderer yt-formatted-string, ytlr-guide-renderer span { ' +
                             '  color: #0F0F0F !important; text-shadow: none !important; ' +
                             '}' +
@@ -617,9 +617,12 @@ class TvActivity : AppCompatActivity() {
                             'ytlr-search-page ytlr-metadata-line-renderer, ytlr-search-page ytlr-metadata-line-renderer * { ' +
                             '  color: #606060 !important; ' +
                             '}' +
-                            // 3. Keep YouTube Red Logo intact while making other icons dark
-                            'ytlr-guide-renderer yt-icon:not([class*="logo"]), ytlr-browse-page yt-icon:not([class*="logo"]) { ' +
+                            // 3. Dark icons while preserving YouTube Red Logo inside ytlr-logo-renderer
+                            'ytlr-guide-renderer yt-icon, ytlr-browse-page yt-icon, ytlr-settings-page yt-icon { ' +
                             '  color: #0F0F0F !important; fill: #0F0F0F !important; ' +
+                            '}' +
+                            'ytlr-logo-renderer, ytlr-logo-renderer *, ytlr-logo-renderer svg, ytlr-logo-renderer path { ' +
+                            '  fill: revert !important; color: revert !important; ' +
                             '}' +
                             // 4. Sidebar, Chips & Search Keyboard contrast + clear focus
                             'ytlr-chip-cloud-chip-renderer, ytlr-search-text-box, ytlr-keyboard-key { ' +
@@ -636,16 +639,21 @@ class TvActivity : AppCompatActivity() {
                             'ytlr-time-status-renderer, ytlr-time-status-renderer * { ' +
                             '  color: #FFFFFF !important; background: transparent !important; text-shadow: 0 1px 4px rgba(0,0,0,0.95) !important; ' +
                             '}' +
-                            // 6. Keep Watch Page / Player / Overlay 100% Native Dark & Transparent
+                            // 6. Watch Page / Player 100% Native (keep focused buttons & Settings popup readable!)
                             'ytlr-watch-page, ytlr-player, #movie_player { background-color: #000000 !important; }' +
                             'ytlr-player-overlay, ytlr-watch-page ytlr-shelf-renderer { background-color: transparent !important; }' +
-                            'ytlr-watch-page yt-formatted-string, ytlr-watch-page span, ' +
-                            'ytlr-player-overlay yt-formatted-string, ytlr-player-overlay span { ' +
+                            'ytlr-watch-metadata yt-formatted-string, ytlr-watch-metadata span, ' +
+                            'ytlr-watch-page ytlr-tile-metadata-renderer yt-formatted-string, ' +
+                            'ytlr-watch-page ytlr-tile-metadata-renderer span { ' +
                             '  color: #FFFFFF !important; text-shadow: 0 1px 4px rgba(0,0,0,0.9) !important; ' +
                             '}' +
+                            'ytlr-watch-page ytlr-button.focused *, ytlr-watch-page ytlr-button-renderer.focused * { ' +
+                            '  color: #0F0F0F !important; text-shadow: none !important; ' +
+                            '}' +
                             '.ytp-play-progress, .ytlr-progress-bar__played, [class*="progress-bar-played"] { background-color: #FF0000 !important; }' +
-                            // 7. Focused tile white border + glow
-                            'ytlr-tile-renderer.focused, ytlr-tile-renderer.focused ytlr-thumbnail-details { ' +
+                            // 7. Single Focused tile white border + glow (no double box)
+                            'ytlr-tile-renderer.focused { outline: none !important; box-shadow: none !important; }' +
+                            'ytlr-tile-renderer.focused ytlr-thumbnail-details { ' +
                             '  outline: 4px solid #FFFFFF !important; ' +
                             '  box-shadow: 0 0 14px 3px rgba(255,255,255,0.95), 0 0 22px 6px rgba(0,0,0,0.45) !important; ' +
                             '}';
