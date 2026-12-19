@@ -524,7 +524,15 @@ class TvActivity : AppCompatActivity() {
                     'ytlr-player-overlay [class*="time"], ytlr-player-overlay [class*="time"] *, ytlr-progress-bar [class*="time"], ytlr-progress-bar [class*="timestamp"], ' +
                     'ytlr-watch-page [class*="separator"], ytlr-watch-page [class*="bullet"], ytlr-watch-page [class*="dot"], yt-formatted-string::before, yt-formatted-string::after { ' +
                     '  background: transparent !important; background-color: transparent !important; box-shadow: none !important; }' +
-                    'ytlr-thumbnail-overlay-time-status-renderer *, ytlr-time-status-renderer *, [class*="time-status"] { text-shadow: 0 1px 4px rgba(0,0,0,0.95) !important; }' +
+                    'ytlr-thumbnail-overlay-time-status-renderer, ytlr-overlay-time-status-renderer, ytlr-time-status-renderer, ' +
+                    '[class*="time-status"], [class*="time-display"], [class*="timestamp"], [class*="duration"], ' +
+                    'ytlr-transport-controls-renderer [class*="time"], ytlr-scrubber [class*="time"], ' +
+                    'ytlr-watch-page ytlr-shelf-header-renderer, ytlr-watch-page ytlr-shelf-header-renderer *, ' +
+                    'ytlr-watch-page [class*="shelf-header"], ytlr-watch-page [class*="shelf-header"] *, ' +
+                    'ytlr-watch-page ytlr-pivot-tab-renderer, ytlr-watch-page ytlr-pivot-tab-renderer *, ' +
+                    'ytlr-watch-page [class*="badge"]:not([class*="live"]):not([class*="LIVE"]) { ' +
+                    '  background: transparent !important; background-color: transparent !important; box-shadow: none !important; ' +
+                    '  text-shadow: 0 1px 4px rgba(0,0,0,0.95) !important; }' +
                     'ytlr-badge-supported-renderer [class*="live"], ytlr-badge-supported-renderer [class*="LIVE"] { background-color: #CC0000 !important; color: #FFFFFF !important; }' +
                     'ytlr-metadata-line-renderer svg, ytlr-line-renderer svg, ytlr-tile-metadata-renderer yt-icon, ytlr-tile-metadata-renderer svg { filter: none !important; box-shadow: none !important; background: transparent !important; }';
                 host.appendChild(s);
@@ -567,7 +575,7 @@ class TvActivity : AppCompatActivity() {
 
     private fun applyThemeMode() {
         val enable = if (isLightMode) "true" else "false"
-        val bgCol = if (isLightMode) Color.parseColor("#F9F9F9") else Color.BLACK
+        val bgCol = if (isLightMode) Color.parseColor("#F4F4F4") else Color.BLACK
         if (::rootLayout.isInitialized) rootLayout.setBackgroundColor(bgCol)
         if (::webView.isInitialized) webView.setBackgroundColor(bgCol)
         val js = """
@@ -599,47 +607,50 @@ class TvActivity : AppCompatActivity() {
                         var s = document.createElement('style');
                         s.id = id;
                         s.textContent =
-                            // Native Light Mode (ZERO filter:invert -> Zero lag & 100% original thumbnails)
-                            'html.pt-light:not(.pt-watching), html.pt-light:not(.pt-watching) body, ' +
-                            'html.pt-light:not(.pt-watching) ytlr-app, html.pt-light:not(.pt-watching) ytlr-browse-page, ' +
-                            'html.pt-light:not(.pt-watching) ytlr-surface-content-renderer, html.pt-light:not(.pt-watching) ytlr-search-page, ' +
-                            'html.pt-light:not(.pt-watching) ytlr-tv-surface-content-renderer { ' +
+                            // ONLY root html/body/ytlr-app get Light background; inner pages stay transparent so thumbnails NEVER hide
+                            'html.pt-light:not(.pt-watching), html.pt-light:not(.pt-watching) body, html.pt-light:not(.pt-watching) ytlr-app { ' +
                             '  background-color: #F4F4F4 !important; background-image: none !important; color: #0F0F0F !important; }' +
-                            // Sidebar, Guide, Settings & Dialogs
+                            'html.pt-light:not(.pt-watching) ytlr-browse-page, html.pt-light:not(.pt-watching) ytlr-surface-content-renderer, ' +
+                            'html.pt-light:not(.pt-watching) ytlr-tv-surface-content-renderer, html.pt-light:not(.pt-watching) ytlr-search-page, ' +
+                            'html.pt-light:not(.pt-watching) ytlr-shelf-renderer, html.pt-light:not(.pt-watching) ytlr-tile-renderer { ' +
+                            '  background-color: transparent !important; background-image: none !important; }' +
+                            // Force thumbnails to stay 100% visible & original
+                            'html.pt-light:not(.pt-watching) ytlr-thumbnail-details, html.pt-light:not(.pt-watching) yt-img-shadow, ' +
+                            'html.pt-light:not(.pt-watching) ytlr-thumbnail-details img { opacity: 1 !important; visibility: visible !important; filter: none !important; }' +
+                            // Sidebar, Settings & Popups
                             'html.pt-light:not(.pt-watching) ytlr-guide-renderer, html.pt-light:not(.pt-watching) ytlr-pivot-bar-renderer, ' +
-                            'html.pt-light:not(.pt-watching) ytlr-settings-page, html.pt-light:not(.pt-watching) ytlr-settings-category-renderer, ' +
-                            'html.pt-light:not(.pt-watching) ytlr-setting-item-renderer, html.pt-light:not(.pt-watching) ytlr-dialog, ' +
-                            'html.pt-light:not(.pt-watching) ytlr-modal-dialog, html.pt-light:not(.pt-watching) ytlr-popup-container, ' +
-                            'html.pt-light:not(.pt-watching) ytlr-menu-renderer, html.pt-light:not(.pt-watching) ytlr-multi-page-menu-renderer { ' +
+                            'html.pt-light:not(.pt-watching) ytlr-settings-page, html.pt-light:not(.pt-watching) ytlr-dialog, ' +
+                            'html.pt-light:not(.pt-watching) ytlr-modal-dialog, html.pt-light:not(.pt-watching) ytlr-menu-renderer { ' +
                             '  background-color: #FFFFFF !important; color: #0F0F0F !important; }' +
                             // Search Bar, Keyboard Keys, Chips & Buttons
                             'html.pt-light:not(.pt-watching) ytlr-search-box, html.pt-light:not(.pt-watching) ytlr-search-text-box, ' +
                             'html.pt-light:not(.pt-watching) ytlr-keyboard-key, html.pt-light:not(.pt-watching) ytlr-chip-cloud-chip-renderer, ' +
                             'html.pt-light:not(.pt-watching) ytlr-button, html.pt-light:not(.pt-watching) ytlr-button-renderer, ' +
-                            'html.pt-light:not(.pt-watching) ytlr-toggle-button-renderer, html.pt-light:not(.pt-watching) ytlr-compact-link-renderer { ' +
-                            '  background-color: #E4E4E4 !important; color: #0F0F0F !important; }' +
-                            // Crisp Dark Text & Icons (YouTube Red #FF0000 logo stays untouched)
+                            'html.pt-light:not(.pt-watching) ytlr-toggle-button-renderer { ' +
+                            '  background-color: #E2E2E2 !important; color: #0F0F0F !important; }' +
+                            // Text & Icons
                             'html.pt-light:not(.pt-watching) yt-formatted-string, html.pt-light:not(.pt-watching) span, ' +
-                            'html.pt-light:not(.pt-watching) h1, html.pt-light:not(.pt-watching) h2, html.pt-light:not(.pt-watching) h3, ' +
-                            'html.pt-light:not(.pt-watching) input, html.pt-light:not(.pt-watching) yt-icon { color: #0F0F0F !important; }' +
+                            'html.pt-light:not(.pt-watching) h1, html.pt-light:not(.pt-watching) h2, html.pt-light:not(.pt-watching) input, ' +
+                            'html.pt-light:not(.pt-watching) yt-icon { color: #0F0F0F !important; }' +
                             'html.pt-light:not(.pt-watching) ytlr-metadata-line-renderer yt-formatted-string, ' +
                             'html.pt-light:not(.pt-watching) ytlr-metadata-line-renderer span { color: #4A4A4A !important; }' +
-                            // Keep YouTube Red Play Icon intact, darken wordmark letters
+                            // Keep YouTube Red Play Icon intact
                             'html.pt-light:not(.pt-watching) ytlr-logo-renderer svg path:nth-of-type(n+3) { fill: #0F0F0F !important; }' +
                             // Keep Thumbnail Time Badges crisp white
                             'html.pt-light:not(.pt-watching) ytlr-thumbnail-overlay-time-status-renderer *, ' +
+                            'html.pt-light:not(.pt-watching) ytlr-overlay-time-status-renderer *, ' +
                             'html.pt-light:not(.pt-watching) ytlr-time-status-renderer *, ' +
                             'html.pt-light:not(.pt-watching) [class*="time-status"] { color: #FFFFFF !important; }' +
-                            // Strong White Focus Line + High-Contrast Glow visible from far in Light Mode
+                            // Strong Focus Glow in Light Mode
                             'html.pt-light:not(.pt-watching) ytlr-tile-renderer.focused ytlr-thumbnail-details { ' +
                             '  outline: 4px solid #FFFFFF !important; outline-offset: 1px !important; ' +
                             '  box-shadow: 0 0 0 7px #111111, 0 0 22px 8px rgba(0,0,0,0.55) !important; }' +
+                            'html.pt-light:not(.pt-watching) .focused { color: #FFFFFF !important; }' +
                             'html.pt-light:not(.pt-watching) ytlr-button.focused, html.pt-light:not(.pt-watching) ytlr-button-renderer.focused, ' +
-                            'html.pt-light:not(.pt-watching) ytlr-guide-entry-renderer.focused, html.pt-light:not(.pt-watching) ytlr-compact-link-renderer.focused, ' +
-                            'html.pt-light:not(.pt-watching) ytlr-chip-cloud-chip-renderer.focused, html.pt-light:not(.pt-watching) ytlr-keyboard-key.focused, ' +
-                            'html.pt-light:not(.pt-watching) ytlr-toggle-button-renderer.focused, html.pt-light:not(.pt-watching) ytlr-pivot-tab-renderer.focused { ' +
+                            'html.pt-light:not(.pt-watching) ytlr-guide-entry-renderer.focused, html.pt-light:not(.pt-watching) ytlr-chip-cloud-chip-renderer.focused, ' +
+                            'html.pt-light:not(.pt-watching) ytlr-keyboard-key.focused, html.pt-light:not(.pt-watching) ytlr-toggle-button-renderer.focused { ' +
                             '  background-color: #111111 !important; color: #FFFFFF !important; ' +
-                            '  outline: 3px solid #FFFFFF !important; box-shadow: 0 0 0 5px #111111, 0 0 14px 4px rgba(0,0,0,0.45) !important; }' +
+                            '  outline: 3px solid #FFFFFF !important; box-shadow: 0 0 0 5px #111111 !important; }' +
                             'html.pt-light:not(.pt-watching) .focused yt-formatted-string, html.pt-light:not(.pt-watching) .focused span, ' +
                             'html.pt-light:not(.pt-watching) .focused yt-icon { color: #FFFFFF !important; }';
                         host.appendChild(s);
