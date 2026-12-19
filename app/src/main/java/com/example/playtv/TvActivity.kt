@@ -495,12 +495,13 @@ class TvActivity : AppCompatActivity() {
                     '  display: none !important; background: #000000 !important; ' +
                     '}' +
                     // Fast GPU-friendly white focus glow on tiles
-                    'ytlr-tile-renderer.focused { outline: none !important; box-shadow: none !important; z-index: 999 !important; }' +
+                    'ytlr-tile-renderer.focused { outline: none !important; box-shadow: none !important; overflow: visible !important; z-index: 9999 !important; }' +
                     'ytlr-tile-renderer.focused ytlr-thumbnail-details { ' +
                     '  outline: 5px solid #FFFFFF !important; ' +
                     '  outline-offset: 2px !important; ' +
-                    '  box-shadow: 0 0 22px 6px rgba(255, 255, 255, 0.98), 0 0 42px 12px rgba(255, 255, 255, 0.55) !important; ' +
+                    '  box-shadow: 0 0 24px 8px rgba(255, 255, 255, 1), 0 0 48px 14px rgba(255, 255, 255, 0.65) !important; ' +
                     '  border-radius: 12px !important; ' +
+                    '  overflow: visible !important; ' +
                     '}' +
                     'ytlr-button.focused, ytlr-button-renderer.focused, ' +
                     'ytlr-guide-entry-renderer.focused, ytlr-compact-link-renderer.focused, ' +
@@ -585,7 +586,7 @@ class TvActivity : AppCompatActivity() {
 
     private fun applyThemeMode() {
         val enable = if (isLightMode) "true" else "false"
-        val bgCol = if (isLightMode) Color.WHITE else Color.BLACK
+        val bgCol = if (isLightMode) Color.parseColor("#F9F9F9") else Color.BLACK
         if (::rootLayout.isInitialized) rootLayout.setBackgroundColor(bgCol)
         if (::webView.isInitialized) webView.setBackgroundColor(bgCol)
         val js = """
@@ -598,75 +599,28 @@ class TvActivity : AppCompatActivity() {
                         var s = document.createElement('style');
                         s.id = id;
                         s.textContent =
-                            // 1. ONLY root & sidebar surfaces white (NEVER shelves/lists so thumbnails never hide!)
-                            'html, body, ytlr-app, ytlr-browse-page, ytlr-tv-browse-renderer, ' +
-                            'ytlr-search-page, ytlr-settings-page, ' +
-                            'ytlr-guide-renderer, ytlr-guide-response-renderer, ytlr-guide-section-renderer, ' +
-                            'ytlr-pivot-bar-renderer, ytlr-navigation-bar, [class*="guide-background"] { ' +
-                            '  background-color: #FFFFFF !important; color: #0F0F0F !important; ' +
+                            // 1. Clean Light UI ONLY on Home, Search, Settings & Sidebar (Video Player stays 100% untouched!)
+                            'ytlr-browse-page, ytlr-search-page, ytlr-settings-page, ' +
+                            'ytlr-guide-renderer, ytlr-guide-response-renderer, ytlr-pivot-bar-renderer { ' +
+                            '  filter: invert(0.95) hue-rotate(180deg) !important; ' +
                             '}' +
-                            // 2. Keep shelves transparent & protect all video thumbnails
-                            'ytlr-section-list-renderer, ytlr-shelf-renderer, ytlr-horizontal-list-renderer, ytlr-tile-renderer { ' +
-                            '  background-color: transparent !important; ' +
+                            // 2. Counter-invert thumbnails, avatars & YouTube red logo so colors stay 100% natural
+                            'ytlr-browse-page ytlr-thumbnail-details, ytlr-search-page ytlr-thumbnail-details, ' +
+                            'ytlr-browse-page img, ytlr-search-page img, ytlr-guide-renderer img, ' +
+                            'ytlr-browse-page ytlr-logo-renderer, ytlr-guide-renderer ytlr-logo-renderer, ' +
+                            'ytlr-browse-page [style*="background-image"], ytlr-search-page [style*="background-image"] { ' +
+                            '  filter: invert(1) hue-rotate(180deg) !important; ' +
                             '}' +
-                            'ytlr-thumbnail-details, yt-img-shadow, ytlr-tile-renderer img { ' +
-                            '  opacity: 1 !important; visibility: visible !important; ' +
+                            // Avoid double-inverting img inside thumbnail-details
+                            'ytlr-thumbnail-details img, ytlr-thumbnail-details [style*="background-image"] { ' +
+                            '  filter: none !important; ' +
                             '}' +
-                            // 3. Readable dark text on Browse / Search / Sidebar / Settings
-                            'ytlr-browse-page yt-formatted-string, ytlr-browse-page span, ' +
-                            'ytlr-search-page yt-formatted-string, ytlr-search-page span, ' +
-                            'ytlr-settings-page yt-formatted-string, ytlr-settings-page span, ' +
-                            'ytlr-guide-renderer yt-formatted-string, ytlr-guide-renderer span { ' +
-                            '  color: #0F0F0F !important; text-shadow: none !important; ' +
-                            '}' +
-                            'ytlr-browse-page ytlr-metadata-line-renderer, ytlr-browse-page ytlr-metadata-line-renderer *, ' +
-                            'ytlr-search-page ytlr-metadata-line-renderer, ytlr-search-page ytlr-metadata-line-renderer * { ' +
-                            '  color: #555555 !important; ' +
-                            '}' +
-                            // 4. Dark icons while keeping YouTube Red Logo intact
-                            'ytlr-guide-renderer yt-icon, ytlr-guide-response-renderer yt-icon, ytlr-pivot-bar-renderer yt-icon, ' +
-                            'ytlr-browse-page yt-icon, ytlr-settings-page yt-icon { ' +
-                            '  color: #0F0F0F !important; fill: #0F0F0F !important; ' +
-                            '}' +
-                            'ytlr-logo-renderer, ytlr-logo-renderer *, ytlr-logo-renderer svg, ytlr-logo-renderer path { ' +
-                            '  fill: revert !important; color: revert !important; ' +
-                            '}' +
-                            // 5. Search bar, Chips & Keyboard light gray; focused item dark with white text
-                            'ytlr-chip-cloud-chip-renderer, ytlr-search-text-box, ytlr-keyboard-key, ' +
-                            'ytlr-browse-page ytlr-button, ytlr-browse-page ytlr-button-renderer { ' +
-                            '  background-color: #EAEAEA !important; color: #0F0F0F !important; ' +
-                            '}' +
-                            'ytlr-guide-entry-renderer.focused, ytlr-chip-cloud-chip-renderer.focused, ytlr-keyboard-key.focused, ' +
-                            'ytlr-browse-page ytlr-button.focused, ytlr-browse-page ytlr-button-renderer.focused { ' +
-                            '  background-color: #1F1F1F !important; outline: 3px solid #0F0F0F !important; ' +
-                            '}' +
-                            'ytlr-guide-entry-renderer.focused *, ytlr-chip-cloud-chip-renderer.focused *, ytlr-keyboard-key.focused *, ' +
-                            'ytlr-browse-page ytlr-button.focused *, ytlr-browse-page ytlr-button-renderer.focused * { ' +
-                            '  color: #FFFFFF !important; fill: #FFFFFF !important; ' +
-                            '}' +
-                            // 6. Time badge white over thumbnail without box
-                            'ytlr-thumbnail-overlay-time-status-renderer, ytlr-thumbnail-overlay-time-status-renderer *, ' +
-                            'ytlr-time-status-renderer, ytlr-time-status-renderer * { ' +
-                            '  color: #FFFFFF !important; background: transparent !important; text-shadow: 0 1px 4px rgba(0,0,0,0.95) !important; ' +
-                            '}' +
-                            // 7. Video Player 100% Native Dark + Red Progress Bar
-                            'ytlr-watch-page, ytlr-player, #movie_player { background-color: #000000 !important; }' +
-                            'ytlr-player-overlay, ytlr-watch-page ytlr-shelf-renderer { background-color: transparent !important; }' +
-                            'ytlr-watch-metadata yt-formatted-string, ytlr-watch-metadata span, ' +
-                            'ytlr-watch-page ytlr-tile-metadata-renderer yt-formatted-string, ' +
-                            'ytlr-watch-page ytlr-tile-metadata-renderer span { ' +
-                            '  color: #FFFFFF !important; text-shadow: 0 1px 4px rgba(0,0,0,0.9) !important; ' +
-                            '}' +
-                            'ytlr-watch-page ytlr-button.focused *, ytlr-watch-page ytlr-button-renderer.focused * { ' +
-                            '  color: #0F0F0F !important; text-shadow: none !important; ' +
-                            '}' +
-                            '.ytp-play-progress, .ytlr-progress-bar__played, [class*="progress-bar-played"] { background-color: #FF0000 !important; }' +
-                            // 8. Extra-strong White Border + Glow clearly visible from far away in Light Mode too
-                            'ytlr-tile-renderer.focused { outline: none !important; box-shadow: none !important; z-index: 999 !important; }' +
+                            // 3. Keep strong White Focus Border + Glow clearly visible in Light Mode too
+                            'ytlr-tile-renderer.focused { overflow: visible !important; z-index: 9999 !important; }' +
                             'ytlr-tile-renderer.focused ytlr-thumbnail-details { ' +
                             '  outline: 5px solid #FFFFFF !important; ' +
                             '  outline-offset: 2px !important; ' +
-                            '  box-shadow: 0 0 18px 5px rgba(255,255,255,1), 0 0 34px 10px rgba(0,0,0,0.65) !important; ' +
+                            '  box-shadow: 0 0 20px 6px rgba(255, 255, 255, 1), 0 0 36px 10px rgba(0, 0, 0, 0.55) !important; ' +
                             '  border-radius: 12px !important; ' +
                             '}';
                         host.appendChild(s);
