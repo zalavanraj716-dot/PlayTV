@@ -75,7 +75,7 @@ class TvActivity : AppCompatActivity() {
             settings.loadWithOverviewMode = true
             settings.setSupportZoom(false)
             settings.userAgentString =
-                "Mozilla/5.0 (SMART-TV; Linux; Tizen 7.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 TV Safari/537.36"
+                "Mozilla/5.0 (SMART-TV; LINUX; Tizen 8.0) AppleWebKit/537.36 (KHTML, like Gecko) 128.0.6613.138/8.0 TV Safari/537.36"
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
