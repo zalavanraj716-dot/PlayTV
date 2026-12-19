@@ -410,7 +410,7 @@ class TvActivity : AppCompatActivity() {
             }
 
             function cleanYouTubeJson(obj, depth) {
-                if (!obj || typeof obj !== 'object' || depth > 9) return obj;
+                if (!obj || typeof obj !== 'object' || depth > 14) return obj;
                 try {
                     if (Array.isArray(obj)) {
                         for (var i = obj.length - 1; i >= 0; i--) {
@@ -439,7 +439,7 @@ class TvActivity : AppCompatActivity() {
                         }
                     }
 
-                    var keys = ['playerResponse', 'contents', 'tvBrowseRenderer', 'content', 'tvSurfaceContentRenderer', 'sectionListRenderer', 'twoColumnBrowseResultsRenderer', 'tabs', 'tabRenderer'];
+                    var keys = ['playerResponse', 'contents', 'tvBrowseRenderer', 'content', 'tvSurfaceContentRenderer', 'sectionListRenderer', 'twoColumnBrowseResultsRenderer', 'tabs', 'tabRenderer', 'onResponseReceivedActions', 'onResponseReceivedEndpoints', 'reloadContinuationItemsCommand', 'appendContinuationItemsAction', 'continuationContents', 'sectionListContinuation', 'continuationItems', 'items', 'shelves', 'richGridRenderer'];
                     for (var m = 0; m < keys.length; m++) {
                         var prop = keys[m];
                         if (obj[prop] && typeof obj[prop] === 'object') {

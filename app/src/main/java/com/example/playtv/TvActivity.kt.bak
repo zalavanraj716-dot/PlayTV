@@ -211,6 +211,13 @@ class TvActivity : AppCompatActivity() {
             return true
         }
 
+        // PLAYTV_SHORTS_KEY: Remote '1' opens YouTube Shorts directly
+        if (event.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_1) {
+            Toast.makeText(this, "Shorts ખુલે છે...", Toast.LENGTH_SHORT).show()
+            webView.loadUrl("https://www.youtube.com/tv#/shorts")
+            return true
+        }
+
         if (code == KeyEvent.KEYCODE_DPAD_CENTER) {
             val enterEvent = KeyEvent(
                 event.downTime, event.eventTime, event.action,
