@@ -38,6 +38,7 @@ import java.util.Locale
 
 class TvActivity : AppCompatActivity() {
 
+    private lateinit var rootLayout: FrameLayout
     private lateinit var webView: WebView
     private var isLightMode = false
 
@@ -57,8 +58,11 @@ class TvActivity : AppCompatActivity() {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 201)
         }
 
+        isLightMode = getSharedPreferences("playtv_prefs", MODE_PRIVATE).getBoolean("light_mode", false)
+        val bgCol = if (isLightMode) Color.WHITE else Color.BLACK
         val root = FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
+            rootLayout = this
+            setBackgroundColor(bgCol)
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -70,7 +74,7 @@ class TvActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(bgCol)
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
             isFocusable = true
             isFocusableInTouchMode = true
@@ -143,6 +147,7 @@ class TvActivity : AppCompatActivity() {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                     super.onPageStarted(view, url, favicon)
                     view?.evaluateJavascript(buildTvCoreJs(), null)
+                    if (isLightMode) applyThemeMode()
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
@@ -204,7 +209,7 @@ class TvActivity : AppCompatActivity() {
         val code = event.keyCode
 
         // Remote '0', 'Menu', or 'Info' triggers GitHub App Update
-        if (event.action == KeyEvent.ACTION_DOWN &&
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
             (code == KeyEvent.KEYCODE_0 ||
              code == KeyEvent.KEYCODE_MENU ||
              code == KeyEvent.KEYCODE_INFO)
@@ -214,8 +219,9 @@ class TvActivity : AppCompatActivity() {
         }
 
         // Remote '1' toggles Native Light / Dark Mode
-        if (event.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_1) {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && code == KeyEvent.KEYCODE_1) {
             isLightMode = !isLightMode
+            getSharedPreferences("playtv_prefs", MODE_PRIVATE).edit().putBoolean("light_mode", isLightMode).apply()
             applyThemeMode()
             val msg = if (isLightMode) "લાઈટ મોડ ચાલુ" else "ડાર્ક મોડ ચાલુ"
             Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
@@ -305,9 +311,23 @@ class TvActivity : AppCompatActivity() {
         webView.evaluateJavascript(js, null)
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::webView.isInitialized) webView.onResume()
+    }
+
     override fun onPause() {
         super.onPause()
+        if (::webView.isInitialized) webView.onPause()
         CookieManager.getInstance().flush()
+    }
+
+    override fun onDestroy() {
+        if (::webView.isInitialized) {
+            webView.stopLoading()
+            webView.destroy()
+        }
+        super.onDestroy()
     }
 
     private fun isAdUrl(url: String): Boolean {
@@ -463,7 +483,7 @@ class TvActivity : AppCompatActivity() {
 
             // 3. Proper Fullscreen Fit + Lightweight White Focus Glow + Clean Text/Badges
             function injectTvCss() {
-                if (!document.head || document.getElementById('pt-tv-core-css')) return;
+                var host = document.head || document.documentElement; if (!host || document.getElementById('pt-tv-core-css')) return;
                 var s = document.createElement('style');
                 s.id = 'pt-tv-core-css';
                 s.textContent =
@@ -518,13 +538,20 @@ class TvActivity : AppCompatActivity() {
                     'ytlr-video-title, ytlr-line-renderer, ytlr-line-renderer *, ' +
                     'ytlr-metadata-line-renderer, ytlr-metadata-line-renderer *, ' +
                     'ytlr-thumbnail-overlay-time-status-renderer, ytlr-thumbnail-overlay-time-status-renderer *, ' +
-                    'ytlr-time-status-renderer, ytlr-time-status-renderer *, [class*="time-status"] { ' +
+                    'ytlr-time-status-renderer, ytlr-time-status-renderer *, [class*="time-status"], ' +
+                    'ytlr-tooltip, ytlr-tooltip *, ytlr-tooltip-renderer, ytlr-tooltip-renderer *, ' +
+                    'ytlr-button yt-formatted-string, ytlr-button yt-formatted-string *, ' +
+                    'ytlr-toggle-button-renderer yt-formatted-string, ytlr-toggle-button-renderer yt-formatted-string *, ' +
+                    'ytlr-watch-page yt-formatted-string, ytlr-watch-page yt-formatted-string *, ' +
+                    'ytlr-line-renderer *::before, ytlr-line-renderer *::after, ' +
+                    'ytlr-metadata-line-renderer *::before, ytlr-metadata-line-renderer *::after, ' +
+                    'yt-formatted-string::before, yt-formatted-string::after { ' +
                     '  background: transparent !important; background-color: transparent !important; box-shadow: none !important; ' +
                     '}' +
                     'ytlr-metadata-line-renderer svg, ytlr-line-renderer svg, ytlr-tile-metadata-renderer yt-icon, ytlr-tile-metadata-renderer svg { ' +
                     '  filter: none !important; box-shadow: none !important; background: transparent !important; ' +
                     '}';
-                document.head.appendChild(s);
+                host.appendChild(s); var lt = document.getElementById('pt-tv-light-css'); if (lt) host.appendChild(lt);
             }
             injectTvCss();
 
@@ -559,67 +586,70 @@ class TvActivity : AppCompatActivity() {
 
     private fun applyThemeMode() {
         val enable = if (isLightMode) "true" else "false"
-        webView.setBackgroundColor(if (isLightMode) Color.WHITE else Color.BLACK)
+        val bgCol = if (isLightMode) Color.WHITE else Color.BLACK
+        if (::rootLayout.isInitialized) rootLayout.setBackgroundColor(bgCol)
+        if (::webView.isInitialized) webView.setBackgroundColor(bgCol)
         val js = """
             (function(){
                 var id = 'pt-tv-light-css';
+                var host = document.head || document.documentElement;
                 var existing = document.getElementById(id);
                 if ($enable) {
-                    if (!existing && document.head) {
+                    if (!existing && host) {
                         var s = document.createElement('style');
                         s.id = id;
                         s.textContent =
-                            // Full Light Mode across ALL outer & inner YouTube TV browse/home/search/sidebar containers
+                            // 1. Light Mode ONLY on Browse / Search / Sidebar (NOT watch-page shelves!)
                             'html, body, ytlr-app, ytlr-browse-page, ytlr-tv-browse-renderer, ' +
                             'ytlr-surface-content-renderer, ytlr-tv-surface-content-renderer, ' +
-                            'ytlr-section-list-renderer, ytlr-shelf-renderer, ytlr-horizontal-list-renderer, ' +
-                            'ytlr-grid-renderer, ytlr-search-page, ytlr-guide-renderer, ytlr-guide-section-renderer, ' +
-                            'ytlr-pivot-bar-renderer, ytlr-pivot-tab-renderer, ytlr-browse-page > div, ' +
-                            'ytlr-surface-content-renderer > div, ytlr-tv-surface-content-renderer > div, ' +
-                            '.ytlr-app, .ytlr-browse-page, .ytlr-surface-content-renderer, .ytlr-guide-renderer, ' +
-                            '[class*="browse-page"], [class*="surface-content"], [class*="section-list"], [class*="guide-renderer"] { ' +
-                            '  background-color: #FFFFFF !important; ' +
-                            '  background-image: none !important; ' +
+                            'ytlr-browse-page ytlr-section-list-renderer, ytlr-browse-page ytlr-shelf-renderer, ' +
+                            'ytlr-search-page, ytlr-search-page ytlr-shelf-renderer, ' +
+                            'ytlr-guide-renderer, ytlr-guide-section-renderer, ytlr-pivot-bar-renderer { ' +
+                            '  background-color: #FFFFFF !important; background-image: none !important; color: #0F0F0F !important; ' +
                             '}' +
-                            // Chips & Search box soft light gray
-                            'ytlr-chip-cloud-chip-renderer, ytlr-search-text-box, [class*="search-box"] { ' +
-                            '  background-color: #F2F2F2 !important; ' +
-                            '  color: #0F0F0F !important; ' +
-                            '}' +
-                            // Dark readable text & icons on Light UI
+                            // 2. Readable dark text on Browse/Search/Sidebar
                             'ytlr-browse-page yt-formatted-string, ytlr-browse-page span, ' +
                             'ytlr-search-page yt-formatted-string, ytlr-search-page span, ' +
-                            'ytlr-guide-renderer yt-formatted-string, ytlr-guide-renderer span, ' +
-                            'ytlr-shelf-renderer yt-formatted-string { ' +
+                            'ytlr-guide-renderer yt-formatted-string, ytlr-guide-renderer span { ' +
                             '  color: #0F0F0F !important; text-shadow: none !important; ' +
                             '}' +
                             'ytlr-browse-page ytlr-metadata-line-renderer, ytlr-browse-page ytlr-metadata-line-renderer *, ' +
                             'ytlr-search-page ytlr-metadata-line-renderer, ytlr-search-page ytlr-metadata-line-renderer * { ' +
                             '  color: #606060 !important; ' +
                             '}' +
-                            'ytlr-guide-renderer svg, ytlr-guide-renderer yt-icon, ytlr-browse-page yt-icon, ytlr-search-page yt-icon { ' +
+                            // 3. Keep YouTube Red Logo intact while making other icons dark
+                            'ytlr-guide-renderer yt-icon:not([class*="logo"]), ytlr-browse-page yt-icon:not([class*="logo"]) { ' +
                             '  color: #0F0F0F !important; fill: #0F0F0F !important; ' +
                             '}' +
-                            // Keep duration text (34:51) white over thumbnails without box
+                            // 4. Sidebar, Chips & Search Keyboard contrast + clear focus
+                            'ytlr-chip-cloud-chip-renderer, ytlr-search-text-box, ytlr-keyboard-key { ' +
+                            '  background-color: #F2F2F2 !important; color: #0F0F0F !important; ' +
+                            '}' +
+                            'ytlr-guide-entry-renderer.focused, ytlr-chip-cloud-chip-renderer.focused, ytlr-keyboard-key.focused { ' +
+                            '  background-color: #1F1F1F !important; outline: 3px solid #0F0F0F !important; ' +
+                            '}' +
+                            'ytlr-guide-entry-renderer.focused *, ytlr-chip-cloud-chip-renderer.focused *, ytlr-keyboard-key.focused * { ' +
+                            '  color: #FFFFFF !important; fill: #FFFFFF !important; ' +
+                            '}' +
+                            // 5. Duration badge white over thumbnail without box
                             'ytlr-thumbnail-overlay-time-status-renderer, ytlr-thumbnail-overlay-time-status-renderer *, ' +
                             'ytlr-time-status-renderer, ytlr-time-status-renderer * { ' +
-                            '  color: #FFFFFF !important; background: transparent !important; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95) !important; ' +
+                            '  color: #FFFFFF !important; background: transparent !important; text-shadow: 0 1px 4px rgba(0,0,0,0.95) !important; ' +
                             '}' +
-                            // Keep Video Player & Red Progress Bar 100% Native YouTube
-                            'ytlr-watch-page, ytlr-player, ytlr-player-overlay, #movie_player { ' +
-                            '  background-color: #000000 !important; ' +
-                            '}' +
+                            // 6. Keep Watch Page / Player / Overlay 100% Native Dark & Transparent
+                            'ytlr-watch-page, ytlr-player, #movie_player { background-color: #000000 !important; }' +
+                            'ytlr-player-overlay, ytlr-watch-page ytlr-shelf-renderer { background-color: transparent !important; }' +
                             'ytlr-watch-page yt-formatted-string, ytlr-watch-page span, ' +
                             'ytlr-player-overlay yt-formatted-string, ytlr-player-overlay span { ' +
-                            '  color: #FFFFFF !important; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9) !important; ' +
+                            '  color: #FFFFFF !important; text-shadow: 0 1px 4px rgba(0,0,0,0.9) !important; ' +
                             '}' +
                             '.ytp-play-progress, .ytlr-progress-bar__played, [class*="progress-bar-played"] { background-color: #FF0000 !important; }' +
-                            // Focused tile keeps white border + glow (with subtle outer shadow so it pops on white bg)
+                            // 7. Focused tile white border + glow
                             'ytlr-tile-renderer.focused, ytlr-tile-renderer.focused ytlr-thumbnail-details { ' +
                             '  outline: 4px solid #FFFFFF !important; ' +
-                            '  box-shadow: 0 0 12px 3px rgba(255, 255, 255, 0.95), 0 0 22px 6px rgba(0, 0, 0, 0.4) !important; ' +
+                            '  box-shadow: 0 0 14px 3px rgba(255,255,255,0.95), 0 0 22px 6px rgba(0,0,0,0.45) !important; ' +
                             '}';
-                        document.head.appendChild(s);
+                        host.appendChild(s);
                     }
                 } else {
                     if (existing) existing.remove();
