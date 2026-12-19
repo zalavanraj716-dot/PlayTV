@@ -432,8 +432,16 @@ class TvActivity : AppCompatActivity() {
                     if (obj.adBreakParams) delete obj.adBreakParams;
                     if (obj.adBreakHeartbeatParams) delete obj.adBreakHeartbeatParams;
 
-                    for (var k = 0; k < BANNER_KEYS.length; k++) {
-                        if (obj[BANNER_KEYS[k]]) delete obj[BANNER_KEYS[k]];
+                    var objKeys = Object.keys(obj);
+                    for (var k = 0; k < objKeys.length; k++) {
+                        var kn = objKeys[k];
+                        var kl = kn.toLowerCase();
+                        if (kl.indexOf('masthead') !== -1 || kl.indexOf('bannerpromo') !== -1 ||
+                            kl.indexOf('tvbanner') !== -1 || kl.indexOf('spotlight') !== -1 ||
+                            kl.indexOf('heroshelf') !== -1 || kl.indexOf('adslot') !== -1 ||
+                            kl.indexOf('featuredvideo') !== -1 || kl.indexOf('carouselheader') !== -1) {
+                            delete obj[kn];
+                        }
                     }
 
                     if (obj.header && typeof obj.header === 'object') {
@@ -685,7 +693,15 @@ class TvActivity : AppCompatActivity() {
                         s.textContent =
                             'html { filter: invert(1) hue-rotate(180deg) !important; background-color: #FFFFFF !important; }' +
                             'video, img, canvas, picture, .html5-main-video, [style*="background-image"] { filter: invert(1) hue-rotate(180deg) !important; }' +
-                            'ytlr-tile-renderer.focused, ytlr-button.focused, ytlr-button-renderer.focused { outline: 4px solid #0066FF !important; }';
+                            'ytlr-tile-renderer.focused, ytlr-button.focused, ytlr-button-renderer.focused { outline: 4px solid #0066FF !important; }' +
+                            'ytlr-watch-page yt-formatted-string, ytlr-watch-page span, ' +
+                            'ytlr-player-overlay yt-formatted-string, ytlr-player-overlay span, ' +
+                            'ytlr-watch-metadata yt-formatted-string, ytlr-watch-metadata span, ' +
+                            'ytlr-watch-page ytlr-tile-metadata-renderer yt-formatted-string, ' +
+                            'ytlr-watch-page ytlr-tile-metadata-renderer span { ' +
+                            '  color: #000000 !important; ' +
+                            '  text-shadow: 0 2px 5px rgba(255, 255, 255, 0.95) !important; ' +
+                            '}';
                         document.head.appendChild(s);
                     }
                 } else {

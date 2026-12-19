@@ -536,6 +536,11 @@ class TvActivity : AppCompatActivity() {
                     'ytlr-transport-controls-renderer [class*="label"], ytlr-transport-controls-renderer [class*="tooltip"], ' +
                     'ytlr-transport-controls-renderer yt-formatted-string, ytlr-player-controls-overlay [class*="label"], ' +
                     'ytlr-player-controls-overlay [class*="tooltip"], [class*="tooltip-text"], [class*="button-label"], ' +
+                    'ytlr-watch-page yt-formatted-string, ytlr-watch-page yt-formatted-string *, ' +
+                    'ytlr-player yt-formatted-string, ytlr-player yt-formatted-string *, ' +
+                    'ytlr-button yt-formatted-string, ytlr-button yt-formatted-string *, ' +
+                    'ytlr-toggle-button-renderer yt-formatted-string, ytlr-toggle-button-renderer yt-formatted-string *, ' +
+                    'ytlr-player-overlay [class*="text"], ytlr-watch-page [class*="label"], ytlr-watch-page [class*="tooltip"], ' +
                     'yt-formatted-string::before, yt-formatted-string::after { ' +
                     '  background: transparent !important; ' +
                     '  background-color: transparent !important; ' +
