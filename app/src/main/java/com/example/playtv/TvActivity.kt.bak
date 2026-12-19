@@ -2,11 +2,16 @@ package com.example.playtv
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -20,24 +25,33 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Locale
 
 class TvActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
 
+    @Volatile
+    private var isUpdating = false
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        window.decorView.post { setupPlayTvUpdateButton() } // PLAYTV_UPDATE_BTN_FIX
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemBars()
 
@@ -130,106 +144,6 @@ class TvActivity : AppCompatActivity() {
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
-                // PLAYTV_HIDE_BANNER_V2
-                view?.evaluateJavascript("""
-                    (function(){
-                      try {
-                        if (!document.getElementById('playtv-banner-v2-css')) {
-                          var st = document.createElement('style');
-                          st.id = 'playtv-banner-v2-css';
-                          st.innerHTML = 'ytlr-tv-masthead-renderer, ytlr-masthead-renderer, ytlr-ad-slot-renderer, ytlr-hero-shelf-renderer, ytlr-spotlight-renderer, ytlr-carousel-renderer, ytlr-tv-banner-renderer, ytlr-featured-video-renderer, ytlr-promo-renderer, ytlr-promoted-sparkles-web-renderer, ytlr-surface-header-renderer, [class*="spotlight"], [class*="masthead"], [class*="hero-banner"], [class*="tv-banner"] { display: none !important; height: 0 !important; min-height: 0 !important; max-height: 0 !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; pointer-events: none !important; }';
-                          (document.head || document.documentElement).appendChild(st);
-                        }
-                        var killBigBanner = function() {
-                          var h = window.location.hash || '';
-                          var p = window.location.pathname || '';
-                          if (h.indexOf('/watch') !== -1 || p.indexOf('/watch') !== -1) return;
-
-                          var sel = 'ytlr-tv-masthead-renderer, ytlr-masthead-renderer, ytlr-ad-slot-renderer, ytlr-hero-shelf-renderer, ytlr-spotlight-renderer, ytlr-carousel-renderer, ytlr-tv-banner-renderer, ytlr-featured-video-renderer, ytlr-promo-renderer, ytlr-surface-header-renderer';
-                          var list = document.querySelectorAll(sel);
-                          for (var i = 0; i < list.length; i++) {
-                            list[i].style.display = 'none';
-                            list[i].style.height = '0px';
-                          }
-
-                          // સ્માર્ટ સાઈઝ ડિટેક્ટર: હોમ પેજ પર ઉપરનું કોઈપણ મોટું આડું બેનર હટાવો
-                          var imgs = document.querySelectorAll('img, [style*="background-image"]');
-                          var sw = window.innerWidth || 1280;
-                          for (var j = 0; j < imgs.length; j++) {
-                            var r = imgs[j].getBoundingClientRect();
-                            if (r.width > sw * 0.55 && r.height > 160 && r.height < 520 && r.top < 350) {
-                              var box = imgs[j].closest('ytlr-shelf-renderer, ytlr-carousel-renderer, ytlr-spotlight-renderer, ytlr-tv-masthead-renderer, ytlr-surface-header-renderer') || imgs[j].parentElement;
-                              if (box && box.tagName !== 'BODY' && box.querySelectorAll('ytlr-tile-renderer').length <= 1) {
-                                box.style.display = 'none';
-                                box.style.height = '0px';
-                                box.style.margin = '0px';
-                              }
-                            }
-                          }
-                        };
-                        killBigBanner();
-                        setInterval(killBigBanner, 1200);
-                      } catch(e) {}
-                    })();
-                """.trimIndent(), null)
-
-                // PLAYTV_HIDE_MASTHEAD_FIX
-                view?.evaluateJavascript("""
-                    (function(){
-                      try {
-                        if (!document.getElementById('playtv-no-masthead-css')) {
-                          var st = document.createElement('style');
-                          st.id = 'playtv-no-masthead-css';
-                          st.innerHTML = 'ytlr-tv-masthead-renderer, ytlr-masthead-renderer, ytlr-ad-slot-renderer, ytlr-hero-shelf-renderer, ytlr-promoted-sparkles-web-renderer, [class*="masthead"], [class*="ad-slot"] { display: none !important; height: 0 !important; min-height: 0 !important; max-height: 0 !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; pointer-events: none !important; }';
-                          (document.head || document.documentElement).appendChild(st);
-                        }
-                        var hideMasthead = function() {
-                          var nodes = document.querySelectorAll('ytlr-tv-masthead-renderer, ytlr-masthead-renderer, ytlr-ad-slot-renderer, ytlr-hero-shelf-renderer');
-                          for (var i = 0; i < nodes.length; i++) {
-                            var shelf = nodes[i].closest('ytlr-shelf-renderer, ytlr-surface-header-renderer') || nodes[i];
-                            shelf.style.display = 'none';
-                            shelf.style.height = '0px';
-                            shelf.style.margin = '0px';
-                          }
-                        };
-                        hideMasthead();
-                        if (!window.__playtvMastheadObs) {
-                          window.__playtvMastheadObs = new MutationObserver(hideMasthead);
-                          window.__playtvMastheadObs.observe(document.documentElement, { childList: true, subtree: true });
-                        }
-                      } catch(e) {}
-                    })();
-                """.trimIndent(), null)
-
-                // PLAYTV_NO_DEPRECATION_FIX
-                view?.evaluateJavascript("""
-                    (function(){
-                      try {
-                        if (!document.getElementById('playtv-no-warn-css')) {
-                          var st = document.createElement('style');
-                          st.id = 'playtv-no-warn-css';
-                          st.innerHTML = 'ytlr-device-deprecation-dialog, ytlr-upgrade-dialog, [class*="deprecation"], [class*="device-upgrade"] { display: none !important; visibility: hidden !important; pointer-events: none !important; }';
-                          (document.head || document.documentElement).appendChild(st);
-                        }
-                        var hideWarn = function() {
-                          var els = document.querySelectorAll('ytlr-toast-manager, ytlr-popup-container, div, span');
-                          for (var i = 0; i < els.length; i++) {
-                            var t = els[i].innerText || '';
-                            if (t.indexOf('device-upgrade') !== -1 || t.indexOf('no longer fully supports') !== -1 || t.indexOf('સંપૂર્ણપણે YouTubeને સપોર્ટ') !== -1 || t.indexOf('સંપૂર્ણ રીતે સપોર્ટેડ નથી') !== -1) {
-                              var box = els[i].closest('ytlr-dialog-layout, ytlr-overlay-renderer, ytlr-toast-renderer, ytlr-notification-action-renderer');
-                              if (box) box.style.display = 'none';
-                            }
-                          }
-                        };
-                        hideWarn();
-                        if (!window.__playtvWarnObs) {
-                          window.__playtvWarnObs = new MutationObserver(hideWarn);
-                          window.__playtvWarnObs.observe(document.documentElement, { childList: true, subtree: true });
-                        }
-                      } catch(e) {}
-                    })();
-                """.trimIndent(), null)
-
                     super.onPageFinished(view, url)
                     view?.evaluateJavascript(buildTvCoreJs(), null)
                     view?.requestFocus()
@@ -238,14 +152,69 @@ class TvActivity : AppCompatActivity() {
         }
 
         root.addView(webView)
+        addUpdateBadge(root)
         setContentView(root)
+
         webView.requestFocus()
-        webView.loadUrl("https://www.youtube.com/tv#/")
+        webView.loadUrl(resolveStartUrl(intent))
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val url = resolveStartUrl(intent)
+        if (url != "https://www.youtube.com/tv#/") {
+            webView.loadUrl(url)
+        }
+    }
+
+    private fun resolveStartUrl(intent: Intent?): String {
+        val data = intent?.data ?: return "https://www.youtube.com/tv#/"
+        val v = data.getQueryParameter("v")
+        if (!v.isNullOrBlank()) {
+            return "https://www.youtube.com/tv#/watch?v=$v"
+        }
+        if (data.host?.contains("youtu.be") == true) {
+            val id = data.lastPathSegment
+            if (!id.isNullOrBlank()) {
+                return "https://www.youtube.com/tv#/watch?v=$id"
+            }
+        }
+        return "https://www.youtube.com/tv#/"
+    }
+
+    private fun addUpdateBadge(root: FrameLayout) {
+        val badge = TextView(this).apply {
+            text = "↻ Update (0)"
+            textSize = 11f
+            setTextColor(Color.WHITE)
+            setPadding(16, 7, 16, 7)
+            isFocusable = false
+            isFocusableInTouchMode = false
+            isClickable = true
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#88000000"))
+                cornerRadius = 14f
+                setStroke(2, Color.parseColor("#66FFFFFF"))
+            }
+            setOnClickListener { checkAndInstallPlayTvUpdate() }
+        }
+        val lp = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.END
+        ).apply {
+            setMargins(0, 10, 10, 0)
+        }
+        root.addView(badge, lp)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideSystemBars()
+        if (hasFocus) {
+            hideSystemBars()
+            if (::webView.isInitialized) webView.requestFocus()
+        }
     }
 
     private fun hideSystemBars() {
@@ -257,6 +226,16 @@ class TvActivity : AppCompatActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
+
+        // Remote '0', 'Menu', or 'Info' triggers GitHub App Update
+        if (event.action == KeyEvent.ACTION_DOWN &&
+            (code == KeyEvent.KEYCODE_0 ||
+             code == KeyEvent.KEYCODE_MENU ||
+             code == KeyEvent.KEYCODE_INFO)
+        ) {
+            checkAndInstallPlayTvUpdate()
+            return true
+        }
 
         if (code == KeyEvent.KEYCODE_DPAD_CENTER) {
             val enterEvent = KeyEvent(
@@ -371,7 +350,7 @@ class TvActivity : AppCompatActivity() {
             if (window.__ptTvCoreReady) return;
             window.__ptTvCoreReady = true;
 
-            // 1. Unlock 240p -> 1080p60fps based on TV hardware support
+            // 1. Unlock 1080p60fps + Block AV1 software decoding (Force smooth H.264/VP9)
             var tvW = $tvW;
             var tvH = $tvH;
             try {
@@ -418,28 +397,86 @@ class TvActivity : AppCompatActivity() {
                 }));
             } catch(e) {}
 
-            // 2. Deep Ad-Stripper (Response.prototype.json + JSON.parse + XHR)
-            function stripAds(obj) {
-                if (!obj || typeof obj !== 'object') return obj;
+            // 2. Deep Ad + Home Masthead/Hero Banner Stripper (at JSON API level before rendering!)
+            var BANNER_KEYS = [
+                'adSlotRenderer', 'tvMastheadRenderer', 'mastheadRenderer',
+                'promotedSparklesWebRenderer', 'bannerPromoRenderer',
+                'statementBannerRenderer', 'primetimePromoRenderer',
+                'tvBannerRenderer', 'carouselHeaderRenderer',
+                'featuredVideoRenderer', 'spotlightRenderer',
+                'heroShelfRenderer', 'tvHeroShelfRenderer',
+                'surfaceMastheadRenderer', 'tvSurfaceMastheadRenderer'
+            ];
+
+            function isBannerItem(item) {
+                if (!item || typeof item !== 'object') return false;
+                for (var i = 0; i < BANNER_KEYS.length; i++) {
+                    if (item[BANNER_KEYS[i]]) return true;
+                }
+                if (item.shelfRenderer && item.shelfRenderer.content) {
+                    var c = item.shelfRenderer.content;
+                    for (var j = 0; j < BANNER_KEYS.length; j++) {
+                        if (c[BANNER_KEYS[j]]) return true;
+                    }
+                    if (c.horizontalListRenderer && Array.isArray(c.horizontalListRenderer.items) && c.horizontalListRenderer.items.length === 1) {
+                        var first = c.horizontalListRenderer.items[0];
+                        if (first && (first.tvMastheadRenderer || first.adSlotRenderer || first.featuredVideoRenderer || first.carouselItemRenderer || first.tvBannerRenderer)) {
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            }
+
+            function cleanYouTubeJson(obj, depth) {
+                if (!obj || typeof obj !== 'object' || depth > 9) return obj;
                 try {
+                    if (Array.isArray(obj)) {
+                        for (var i = obj.length - 1; i >= 0; i--) {
+                            if (isBannerItem(obj[i])) {
+                                obj.splice(i, 1);
+                            } else {
+                                cleanYouTubeJson(obj[i], depth + 1);
+                            }
+                        }
+                        return obj;
+                    }
+
                     if (obj.adPlacements) obj.adPlacements = [];
                     if (obj.playerAds) obj.playerAds = [];
                     if (obj.adSlots) obj.adSlots = [];
                     if (obj.adBreakParams) delete obj.adBreakParams;
                     if (obj.adBreakHeartbeatParams) delete obj.adBreakHeartbeatParams;
-                    if (obj.playerResponse && typeof obj.playerResponse === 'object') {
-                        stripAds(obj.playerResponse);
+
+                    for (var k = 0; k < BANNER_KEYS.length; k++) {
+                        if (obj[BANNER_KEYS[k]]) delete obj[BANNER_KEYS[k]];
+                    }
+
+                    if (obj.header && typeof obj.header === 'object') {
+                        if (isBannerItem(obj.header) || obj.header.tvSurfaceHeaderRenderer || obj.header.carouselHeaderRenderer) {
+                            delete obj.header;
+                        }
+                    }
+
+                    var keys = ['playerResponse', 'contents', 'tvBrowseRenderer', 'content', 'tvSurfaceContentRenderer', 'sectionListRenderer', 'twoColumnBrowseResultsRenderer', 'tabs', 'tabRenderer'];
+                    for (var m = 0; m < keys.length; m++) {
+                        var prop = keys[m];
+                        if (obj[prop] && typeof obj[prop] === 'object') {
+                            cleanYouTubeJson(obj[prop], depth + 1);
+                        }
                     }
                 } catch(e) {}
                 return obj;
             }
-            if (window.ytInitialPlayerResponse) stripAds(window.ytInitialPlayerResponse);
+
+            if (window.ytInitialPlayerResponse) cleanYouTubeJson(window.ytInitialPlayerResponse, 0);
+            if (window.ytInitialData) cleanYouTubeJson(window.ytInitialData, 0);
 
             var origParse = JSON.parse;
             JSON.parse = function() {
                 var res = origParse.apply(this, arguments);
-                if (res && typeof res === 'object' && (res.adPlacements || res.playerAds || res.adSlots || res.playerResponse)) {
-                    stripAds(res);
+                if (res && typeof res === 'object') {
+                    cleanYouTubeJson(res, 0);
                 }
                 return res;
             };
@@ -448,7 +485,7 @@ class TvActivity : AppCompatActivity() {
                 var origResJson = Response.prototype.json;
                 Response.prototype.json = function() {
                     return origResJson.apply(this, arguments).then(function(data) {
-                        if (data && typeof data === 'object') stripAds(data);
+                        if (data && typeof data === 'object') cleanYouTubeJson(data, 0);
                         return data;
                     });
                 };
@@ -470,11 +507,11 @@ class TvActivity : AppCompatActivity() {
                 };
             }
 
-            // 3. Dark Mode + Cyan-White Glow Border (Video stays clean)
-            function injectGlowCss() {
-                if (!document.head || document.getElementById('pt-tv-glow-css')) return;
+            // 3. Dark Mode + Cyan Focus Border + Hide Banner/Deprecation CSS
+            function injectTvCss() {
+                if (!document.head || document.getElementById('pt-tv-core-css')) return;
                 var s = document.createElement('style');
-                s.id = 'pt-tv-glow-css';
+                s.id = 'pt-tv-core-css';
                 s.textContent =
                     'ytlr-tile-renderer.focused, ytlr-tile-renderer.focused ytlr-thumbnail-details, ' +
                     'ytlr-button.focused, ytlr-button-renderer.focused, ' +
@@ -494,15 +531,21 @@ class TvActivity : AppCompatActivity() {
                     '  box-shadow: none !important; ' +
                     '  border-radius: 0 !important; ' +
                     '}' +
-                    '.ad-showing .ytp-ad-overlay-container, .ytp-ad-module, ytlr-ad-slot-renderer { display: none !important; }';
+                    '.ad-showing .ytp-ad-overlay-container, .ytp-ad-module, ' +
+                    'ytlr-ad-slot-renderer, ytlr-tv-masthead-renderer, ytlr-masthead-renderer, ' +
+                    'ytlr-hero-shelf-renderer, ytlr-spotlight-renderer, ytlr-carousel-header-renderer, ' +
+                    'ytlr-tv-banner-renderer, ytlr-featured-video-renderer, ytlr-surface-header-renderer, ' +
+                    'ytlr-device-deprecation-dialog, ytlr-upgrade-dialog, [class*="deprecation"], [class*="device-upgrade"] { ' +
+                    '  display: none !important; height: 0 !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; pointer-events: none !important; ' +
+                    '}';
                 document.head.appendChild(s);
             }
-            injectGlowCss();
+            injectTvCss();
 
-            // 4. Fast Fallback Ad-Skipper
+            // 4. Lightweight Ad-Skipper + Deprecation Toast Guard
             var wasAd = false;
             setInterval(function() {
-                injectGlowCss();
+                injectTvCss();
                 var p = document.querySelector('#movie_player, .html5-video-player');
                 var isAd = (p && (p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting'))) ||
                            !!document.querySelector('.ytp-ad-player-overlay, ytlr-ad-overlay');
@@ -533,63 +576,51 @@ class TvActivity : AppCompatActivity() {
         """.trimIndent()
     }
 
-    private fun setupPlayTvUpdateButton() {
-        val root = window.decorView.findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
-        val btn = android.widget.TextView(this).apply {
-            text = "↻ Update"
-            textSize = 11f
-            setTextColor(android.graphics.Color.WHITE)
-            setPadding(18, 8, 18, 8)
-            isFocusable = true
-            isFocusableInTouchMode = true
-            isClickable = true
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(android.graphics.Color.parseColor("#88000000"))
-                cornerRadius = 14f
-                setStroke(2, android.graphics.Color.parseColor("#66FFFFFF"))
-            }
-            setOnFocusChangeListener { v, hasFocus ->
-                (v.background as? android.graphics.drawable.GradientDrawable)?.apply {
-                    setColor(android.graphics.Color.parseColor(if (hasFocus) "#CCFF0000" else "#88000000"))
-                    setStroke(2, android.graphics.Color.WHITE)
-                }
-            }
-            setOnClickListener { checkAndInstallPlayTvUpdate() }
-        }
-        val lp = android.widget.FrameLayout.LayoutParams(
-            android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
-            android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
-            android.view.Gravity.TOP or android.view.Gravity.END
-        ).apply {
-            setMargins(0, 8, 8, 0)
-        }
-        root.addView(btn, lp)
-    }
-
     private fun checkAndInstallPlayTvUpdate() {
-        android.widget.Toast.makeText(this, "અપડેટ ચેક થાય છે...", android.widget.Toast.LENGTH_SHORT).show()
+        if (isUpdating) {
+            Toast.makeText(this, "અપડેટ પહેલેથી ચાલુ છે...", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            Toast.makeText(this, "કૃપા કરીને PlayTV માટે Install Unknown Apps ચાલુ કરો.", Toast.LENGTH_LONG).show()
+            try {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+            } catch (_: Exception) {}
+            return
+        }
+
+        isUpdating = true
+        Toast.makeText(this, "અપડેટ ચેક થાય છે...", Toast.LENGTH_SHORT).show()
+
         Thread {
             try {
-                val url = java.net.URL("https://api.github.com/repos/zalavanraj716-dot/PlayTV/releases/latest")
-                val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                val url = URL("https://api.github.com/repos/zalavanraj716-dot/PlayTV/releases/latest")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     setRequestProperty("Accept", "application/vnd.github.v3+json")
-                    connectTimeout = 10000
-                    readTimeout = 10000
+                    setRequestProperty("User-Agent", "PlayTV-AndroidTV-Updater")
+                    connectTimeout = 12000
+                    readTimeout = 12000
                 }
                 if (conn.responseCode != 200) {
                     runOnUiThread {
-                        android.widget.Toast.makeText(this, "GitHub પર કોઈ નવું Release મળ્યું નથી.", android.widget.Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, "GitHub પર નવું Release મળ્યું નથી (Code: ${conn.responseCode}).", Toast.LENGTH_LONG).show()
                     }
                     return@Thread
                 }
-                val json = org.json.JSONObject(conn.inputStream.bufferedReader().readText())
+
+                val json = JSONObject(conn.inputStream.bufferedReader().readText())
                 val assets = json.optJSONArray("assets")
                 var apkUrl: String? = null
                 if (assets != null) {
                     for (i in 0 until assets.length()) {
                         val a = assets.getJSONObject(i)
-                        if (a.optString("name").endsWith(".apk")) {
+                        if (a.optString("name").endsWith(".apk", ignoreCase = true)) {
                             apkUrl = a.optString("browser_download_url")
                             break
                         }
@@ -597,29 +628,40 @@ class TvActivity : AppCompatActivity() {
                 }
                 if (apkUrl == null) {
                     runOnUiThread {
-                        android.widget.Toast.makeText(this, "Release માં APK ફાઇલ નથી.", android.widget.Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, "Release માં APK ફાઇલ નથી.", Toast.LENGTH_LONG).show()
                     }
                     return@Thread
                 }
+
                 runOnUiThread {
-                    android.widget.Toast.makeText(this, "નવું અપડેટ ડાઉનલોડ થાય છે...", android.widget.Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "નવું અપડેટ ડાઉનલોડ થાય છે...", Toast.LENGTH_SHORT).show()
                 }
-                val outFile = java.io.File(externalCacheDir ?: cacheDir, "PlayTV_update.apk")
-                java.net.URL(apkUrl).openStream().use { input ->
+
+                val outFile = File(externalCacheDir ?: cacheDir, "PlayTV_update.apk")
+                val dlConn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "PlayTV-AndroidTV-Updater")
+                    connectTimeout = 15000
+                    readTimeout = 30000
+                }
+                dlConn.inputStream.use { input ->
                     outFile.outputStream().use { output -> input.copyTo(output) }
                 }
+
                 runOnUiThread {
-                    val uri = androidx.core.content.FileProvider.getUriForFile(this, "${packageName}.provider", outFile)
-                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                    val uri = FileProvider.getUriForFile(this, "${packageName}.provider", outFile)
+                    val intent = Intent(Intent.ACTION_VIEW).apply {
                         setDataAndType(uri, "application/vnd.android.package-archive")
-                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
                     startActivity(intent)
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    android.widget.Toast.makeText(this, "અપડેટ એરર: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "અપડેટ એરર: ${e.message}", Toast.LENGTH_LONG).show()
                 }
+            } finally {
+                isUpdating = false
             }
         }.start()
     }

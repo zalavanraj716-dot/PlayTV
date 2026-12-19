@@ -152,7 +152,6 @@ class TvActivity : AppCompatActivity() {
         }
 
         root.addView(webView)
-        addUpdateBadge(root)
         setContentView(root)
 
         webView.requestFocus()
@@ -183,31 +182,6 @@ class TvActivity : AppCompatActivity() {
         return "https://www.youtube.com/tv#/"
     }
 
-    private fun addUpdateBadge(root: FrameLayout) {
-        val badge = TextView(this).apply {
-            text = "↻ Update (0)"
-            textSize = 11f
-            setTextColor(Color.WHITE)
-            setPadding(16, 7, 16, 7)
-            isFocusable = false
-            isFocusableInTouchMode = false
-            isClickable = true
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#88000000"))
-                cornerRadius = 14f
-                setStroke(2, Color.parseColor("#66FFFFFF"))
-            }
-            setOnClickListener { checkAndInstallPlayTvUpdate() }
-        }
-        val lp = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.TOP or Gravity.END
-        ).apply {
-            setMargins(0, 10, 10, 0)
-        }
-        root.addView(badge, lp)
-    }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
@@ -579,18 +553,6 @@ class TvActivity : AppCompatActivity() {
     private fun checkAndInstallPlayTvUpdate() {
         if (isUpdating) {
             Toast.makeText(this, "અપડેટ પહેલેથી ચાલુ છે...", Toast.LENGTH_SHORT).show()
-            return
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
-            Toast.makeText(this, "કૃપા કરીને PlayTV માટે Install Unknown Apps ચાલુ કરો.", Toast.LENGTH_LONG).show()
-            try {
-                startActivity(
-                    Intent(
-                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:$packageName")
-                    )
-                )
-            } catch (_: Exception) {}
             return
         }
 
