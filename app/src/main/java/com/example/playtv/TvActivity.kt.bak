@@ -130,6 +130,49 @@ class TvActivity : AppCompatActivity() {
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
+                // PLAYTV_HIDE_BANNER_V2
+                view?.evaluateJavascript("""
+                    (function(){
+                      try {
+                        if (!document.getElementById('playtv-banner-v2-css')) {
+                          var st = document.createElement('style');
+                          st.id = 'playtv-banner-v2-css';
+                          st.innerHTML = 'ytlr-tv-masthead-renderer, ytlr-masthead-renderer, ytlr-ad-slot-renderer, ytlr-hero-shelf-renderer, ytlr-spotlight-renderer, ytlr-carousel-renderer, ytlr-tv-banner-renderer, ytlr-featured-video-renderer, ytlr-promo-renderer, ytlr-promoted-sparkles-web-renderer, ytlr-surface-header-renderer, [class*="spotlight"], [class*="masthead"], [class*="hero-banner"], [class*="tv-banner"] { display: none !important; height: 0 !important; min-height: 0 !important; max-height: 0 !important; margin: 0 !important; padding: 0 !important; overflow: hidden !important; pointer-events: none !important; }';
+                          (document.head || document.documentElement).appendChild(st);
+                        }
+                        var killBigBanner = function() {
+                          var h = window.location.hash || '';
+                          var p = window.location.pathname || '';
+                          if (h.indexOf('/watch') !== -1 || p.indexOf('/watch') !== -1) return;
+
+                          var sel = 'ytlr-tv-masthead-renderer, ytlr-masthead-renderer, ytlr-ad-slot-renderer, ytlr-hero-shelf-renderer, ytlr-spotlight-renderer, ytlr-carousel-renderer, ytlr-tv-banner-renderer, ytlr-featured-video-renderer, ytlr-promo-renderer, ytlr-surface-header-renderer';
+                          var list = document.querySelectorAll(sel);
+                          for (var i = 0; i < list.length; i++) {
+                            list[i].style.display = 'none';
+                            list[i].style.height = '0px';
+                          }
+
+                          // સ્માર્ટ સાઈઝ ડિટેક્ટર: હોમ પેજ પર ઉપરનું કોઈપણ મોટું આડું બેનર હટાવો
+                          var imgs = document.querySelectorAll('img, [style*="background-image"]');
+                          var sw = window.innerWidth || 1280;
+                          for (var j = 0; j < imgs.length; j++) {
+                            var r = imgs[j].getBoundingClientRect();
+                            if (r.width > sw * 0.55 && r.height > 160 && r.height < 520 && r.top < 350) {
+                              var box = imgs[j].closest('ytlr-shelf-renderer, ytlr-carousel-renderer, ytlr-spotlight-renderer, ytlr-tv-masthead-renderer, ytlr-surface-header-renderer') || imgs[j].parentElement;
+                              if (box && box.tagName !== 'BODY' && box.querySelectorAll('ytlr-tile-renderer').length <= 1) {
+                                box.style.display = 'none';
+                                box.style.height = '0px';
+                                box.style.margin = '0px';
+                              }
+                            }
+                          }
+                        };
+                        killBigBanner();
+                        setInterval(killBigBanner, 1200);
+                      } catch(e) {}
+                    })();
+                """.trimIndent(), null)
+
                 // PLAYTV_HIDE_MASTHEAD_FIX
                 view?.evaluateJavascript("""
                     (function(){
