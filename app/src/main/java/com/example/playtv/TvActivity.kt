@@ -540,6 +540,10 @@ class TvActivity : AppCompatActivity() {
                     'ytlr-watch-page yt-formatted-string, ytlr-watch-page yt-formatted-string *, ' +
                     'ytlr-line-renderer *::before, ytlr-line-renderer *::after, ' +
                     'ytlr-metadata-line-renderer *::before, ytlr-metadata-line-renderer *::after, ' +
+                    'ytlr-watch-metadata *, ytlr-watch-metadata *::before, ytlr-watch-metadata *::after, ' +
+                    'ytlr-player-overlay [class*="time"], ytlr-player-overlay [class*="time"] *, ' +
+                    'ytlr-progress-bar [class*="time"], ytlr-progress-bar [class*="timestamp"], ' +
+                    'ytlr-watch-page [class*="separator"], ytlr-watch-page [class*="bullet"], ytlr-watch-page [class*="dot"], ' +
                     'yt-formatted-string::before, yt-formatted-string::after { ' +
                     '  background: transparent !important; background-color: transparent !important; box-shadow: none !important; ' +
                     '}' +
@@ -586,7 +590,7 @@ class TvActivity : AppCompatActivity() {
 
     private fun applyThemeMode() {
         val enable = if (isLightMode) "true" else "false"
-        val bgCol = if (isLightMode) Color.parseColor("#F9F9F9") else Color.BLACK
+        val bgCol = if (isLightMode) Color.WHITE else Color.BLACK
         if (::rootLayout.isInitialized) rootLayout.setBackgroundColor(bgCol)
         if (::webView.isInitialized) webView.setBackgroundColor(bgCol)
         val js = """
@@ -594,38 +598,46 @@ class TvActivity : AppCompatActivity() {
                 var id = 'pt-tv-light-css';
                 var host = document.head || document.documentElement;
                 var existing = document.getElementById(id);
+
+                function syncWatchClass() {
+                    var h = (window.location.hash || '') + (window.location.pathname || '');
+                    var isWatch = h.indexOf('/watch') !== -1 || !!document.querySelector('video[src]');
+                    if (isWatch) document.documentElement.classList.add('pt-watching');
+                    else document.documentElement.classList.remove('pt-watching');
+                }
+
                 if ($enable) {
+                    syncWatchClass();
+                    if (!window.__ptWatchTimer) {
+                        window.__ptWatchTimer = setInterval(syncWatchClass, 500);
+                    }
                     if (!existing && host) {
                         var s = document.createElement('style');
                         s.id = id;
                         s.textContent =
-                            // 1. Clean Light UI ONLY on Home, Search, Settings & Sidebar (Video Player stays 100% untouched!)
-                            'ytlr-browse-page, ytlr-search-page, ytlr-settings-page, ' +
-                            'ytlr-guide-renderer, ytlr-guide-response-renderer, ytlr-pivot-bar-renderer { ' +
-                            '  filter: invert(0.95) hue-rotate(180deg) !important; ' +
-                            '}' +
-                            // 2. Counter-invert thumbnails, avatars & YouTube red logo so colors stay 100% natural
-                            'ytlr-browse-page ytlr-thumbnail-details, ytlr-search-page ytlr-thumbnail-details, ' +
-                            'ytlr-browse-page img, ytlr-search-page img, ytlr-guide-renderer img, ' +
-                            'ytlr-browse-page ytlr-logo-renderer, ytlr-guide-renderer ytlr-logo-renderer, ' +
-                            'ytlr-browse-page [style*="background-image"], ytlr-search-page [style*="background-image"] { ' +
+                            // Invert html ONLY when browsing (NOT while watching video)
+                            'html:not(.pt-watching) { filter: invert(0.95) hue-rotate(180deg) !important; background-color: #000000 !important; }' +
+                            // Counter-invert thumbnails, avatars, images & YouTube logo so colors stay 100% natural
+                            'html:not(.pt-watching) img, html:not(.pt-watching) picture, html:not(.pt-watching) canvas, ' +
+                            'html:not(.pt-watching) ytlr-thumbnail-details, html:not(.pt-watching) ytlr-logo-renderer, ' +
+                            'html:not(.pt-watching) [style*="background-image"] { ' +
                             '  filter: invert(1) hue-rotate(180deg) !important; ' +
                             '}' +
-                            // Avoid double-inverting img inside thumbnail-details
-                            'ytlr-thumbnail-details img, ytlr-thumbnail-details [style*="background-image"] { ' +
+                            // Prevent double-inversion inside thumbnail-details
+                            'html:not(.pt-watching) ytlr-thumbnail-details img, ' +
+                            'html:not(.pt-watching) ytlr-thumbnail-details [style*="background-image"] { ' +
                             '  filter: none !important; ' +
                             '}' +
-                            // 3. Keep strong White Focus Border + Glow clearly visible in Light Mode too
-                            'ytlr-tile-renderer.focused { overflow: visible !important; z-index: 9999 !important; }' +
-                            'ytlr-tile-renderer.focused ytlr-thumbnail-details { ' +
+                            // Strong White Focus Border + Glow visible from far away in Light Mode
+                            'html:not(.pt-watching) ytlr-tile-renderer.focused ytlr-thumbnail-details { ' +
                             '  outline: 5px solid #FFFFFF !important; ' +
-                            '  outline-offset: 2px !important; ' +
-                            '  box-shadow: 0 0 20px 6px rgba(255, 255, 255, 1), 0 0 36px 10px rgba(0, 0, 0, 0.55) !important; ' +
-                            '  border-radius: 12px !important; ' +
+                            '  box-shadow: 0 0 20px 6px rgba(255,255,255,1), 0 0 36px 10px rgba(0,0,0,0.55) !important; ' +
                             '}';
                         host.appendChild(s);
                     }
                 } else {
+                    if (window.__ptWatchTimer) { clearInterval(window.__ptWatchTimer); window.__ptWatchTimer = null; }
+                    document.documentElement.classList.remove('pt-watching');
                     if (existing) existing.remove();
                 }
             })();
